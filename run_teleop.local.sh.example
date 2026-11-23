@@ -1,0 +1,8 @@
+# run_teleop.local.sh 로 복사해서 쓰세요 (git 에 안 올라감). run_teleop.sh 위쪽 값을 덮어씀. 보통은 필요 없음.
+# HAND=right                # 오른손용 UMA 핸들
+# UMA_SIGN=1,1,1            # 핸들과 반대로 움직이는 J1~J3 는 -1 (예: 1,-1,1)
+# GRIPPER_MAX=0.10          # 100 mm 그리퍼
+# CONDA_ENV=uma
+# CAN 자동 인식이 안 될 때만: USB 포트 (src/UMA_Control/uma_bringup/scripts/find_all_can_port.sh 로 확인)
+# ARM_USB="1-4:1.0"         # Piper
+# UMA_USB="1-8:1.0"         # UMA

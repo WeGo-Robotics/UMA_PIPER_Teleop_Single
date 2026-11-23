@@ -1,0 +1,2159 @@
+diff --git a/README.md b/README.md
+index 1956e84..998417e 100644
+--- a/README.md
++++ b/README.md
+@@ -45,6 +45,7 @@ Choosing `cpp` only drops `python-can` and the Python SDK, which the Python brid
+ | `uma_kinematics/agx_arm_ctrl` | Profile loading, IK and AGX example drivers |
+ | `uma_kinematics/arm_safety_monitor` | Offline RViz safety-space editor |
+ | `uma_description` | Example URDFs, meshes and RViz configuration |
++| `uma_sim` | Virtual UMA and simulated Piper arms to compare teleop algorithms |
+ | `../UMA_SDK` | Independent repository for the handle CAN protocol |
+ 
+ </details>
+@@ -243,6 +244,7 @@ Demo launch arguments:
+ | Handle suffix | Type | Useful fields |
+ | --- | --- | --- |
+ | `/joint` | `sensor_msgs/msg/JointState` | Handle joints, not arm feedback |
++| `/joint_piper` | `sensor_msgs/msg/JointState` | J1~J3 zeroed and signed as Piper's `joint1~3` (hybrid teleop) |
+ | `/imu` | `sensor_msgs/msg/Imu` | Orientation, angular velocity, acceleration |
+ | `/handle_state` | `uma_msgs/msg/HandleState` | `joystick_x/y`, `trigger_press_percentage`, key events and receive counts |
+ | `/mt_sensor_status` | `uma_msgs/msg/MtSensorStatus` | `name`, `data`, `receive_count`; each sensor has `angle_deg/rad`, `voltage_x/y` |
+@@ -300,6 +302,33 @@ Constraints apply to the origins of `protected_frames`, not every robot link. If
+ 
+ </details>
+ 
++<details>
++<summary><strong>Compare teleop algorithms in simulation (uma_sim)</strong></summary>
++
++`uma_sim` runs three teleop algorithms side by side on one virtual UMA, each with its own simulated Piper in RViz:
++
++| Route | Algorithm |
++| --- | --- |
++| `uma` | UMA_Control's teleop (`teleop_single_arm`): Pinocchio IK on the handle pose |
++| `vr` | The VR teleop's algorithm, its `hold` preset (`vr_teleop mode:=vr`): hand moves x0.5 move the TCP, the gripper keeps its orientation |
++| `hybrid` | J1~J3 straight from the UMA's joints, J4~J6 by the VR algorithm (`vr_teleop mode:=hybrid`) |
++
++```bash
++ros2 launch uma_sim compare.launch.py                 # all simulated
++ros2 launch uma_sim compare.launch.py wrist:=hand     # vr / hybrid: the gripper always turns with the handle
++ros2 launch uma_sim compare.launch.py real:=hybrid arm_port:=right_arm speed_percent:=30   # one route on the real Piper
++```
++
++The "Virtual UMA" window stands in for the handle: J1~J3 sliders (Piper's joint convention), the handle's world roll/pitch/yaw (the real handle's IMU), joystick and trigger. With an `agx_gripper` profile the arms are drawn with the gripper, and the trigger closes it as the bridge does (0 % open at 70 mm, 100 % closed). Its buttons are the keys: **Home** (long press; also puts the UMA in the arms' home pose), **Teleop on / off** (double click), **Grab on / off** (outer key click: in `hold`, the gripper turns with the handle while on). Joystick x turns the gripper about its axis, joystick y pushes it along it (`vr` only). Replies, such as why a route refused to start, appear under the buttons. To repeat a comparison, record `/uma_sim/input` and `/uma_sim/key`, then replay them with `gui:=false`.
++
++- `hybrid` moves J1~J3 one to one with the UMA's. Whatever the arm and the UMA differ by at the start is kept as an offset, so it starts without a jump; after Home there is none. Piper's wrist reaches only J5 ±70 degrees, so a handle turned further than that from the forearm is not followed.
++- **Teleop on / off** stops every route if any runs, else starts all; the per-route buttons below it turn one route on or off. **Home** homes every route whose teleop is off. `uma`, UMA_Control's own teleop, can answer seconds late while its IK runs; the other routes do not wait for it.
++- The handle's topics are remapped under `/uma_sim/`, because other stacks on the same ROS domain (the VR teleop) publish `/right_handle_pose` too.
++- `vr_teleop` uses the same topics and trigger service as `teleop_single_arm`; with the real UMA, start the demo with `start_teleop:=false` and run `ros2 run --prefix python3 agx_arm_ctrl vr_teleop --ros-args -p mode:=hybrid -p profile_path:=<profile>` instead. Both bridges publish `~/joint_piper` for it. `mode:=vr` refuses to start within 5 degrees of a joint limit, and Piper's all-zero home has J2 and J3 on theirs: give it an `arm_home_state` off the limits (the VR home is 0, 87, -41, 0, -41, 0 degrees).
++- Commands that would leave the profile's workspace box or walls are held. The bundled Piper box protects only `link3` (the elbow): before real-arm tests, protect the gripper too, for example with a floor wall.
++
++</details>
++
+ <details>
+ <summary><strong>Troubleshooting</strong></summary>
+ 
+@@ -358,6 +387,7 @@ bash src/UMA_Control/build.sh
+ | `uma_kinematics/agx_arm_ctrl` | Profile 加载、IK 和 AGX 示例驱动 |
+ | `uma_kinematics/arm_safety_monitor` | RViz 离线安全空间编辑器 |
+ | `uma_description` | 示例 URDF、mesh 和 RViz 配置 |
++| `uma_sim` | 虚拟 UMA 与仿真 Piper，用于对比遥操算法 |
+ | `../UMA_SDK` | 独立仓库，提供示教器 CAN 协议 |
+ 
+ </details>
+@@ -547,6 +577,7 @@ Demo launch 参数：
+ | 手柄 topic 后缀 | 类型 | 常用字段 |
+ | --- | --- | --- |
+ | `/joint` | `sensor_msgs/msg/JointState` | 示教器关节，不是机械臂反馈 |
++| `/joint_piper` | `sensor_msgs/msg/JointState` | 按 Piper `joint1~3` 归零和定向的 J1~J3（混合遥操） |
+ | `/imu` | `sensor_msgs/msg/Imu` | 姿态、角速度、加速度 |
+ | `/handle_state` | `uma_msgs/msg/HandleState` | `joystick_x/y`、`trigger_press_percentage`、按键事件和接收计数 |
+ | `/mt_sensor_status` | `uma_msgs/msg/MtSensorStatus` | `name`、`data`、`receive_count`；每个传感器含 `angle_deg/rad`、`voltage_x/y` |
+diff --git a/uma_kinematics/agx_arm_ctrl/agx_arm_ctrl/robot_profile.py b/uma_kinematics/agx_arm_ctrl/agx_arm_ctrl/robot_profile.py
+index ca9a69f..7c6367a 100644
+--- a/uma_kinematics/agx_arm_ctrl/agx_arm_ctrl/robot_profile.py
++++ b/uma_kinematics/agx_arm_ctrl/agx_arm_ctrl/robot_profile.py
+@@ -263,7 +263,7 @@ def _resolve_urdf_path(urdf_path: str):
+             raise ValueError("package:// 路径需要 ament_index_python(ROS 环境)") from e
+         share = get_package_share_directory(pkg)
+         return os.path.join(share, rel), [os.path.dirname(share)]
+-    return urdf_path, []
++    return os.path.expanduser(urdf_path), []
+ 
+ 
+ def _parse_ik(raw: dict, profile: RobotProfile) -> None:
+diff --git a/uma_kinematics/agx_arm_ctrl/agx_arm_ctrl/vr_teleop_node.py b/uma_kinematics/agx_arm_ctrl/agx_arm_ctrl/vr_teleop_node.py
+new file mode 100644
+index 0000000..d554ff8
+--- /dev/null
++++ b/uma_kinematics/agx_arm_ctrl/agx_arm_ctrl/vr_teleop_node.py
+@@ -0,0 +1,794 @@
++#!/usr/bin/env python3
++"""UMA handle -> Piper with the VR teleop's algorithm (mode vr), or with J1~J3 straight from the UMA's joints (mode hybrid).
++
++Ported from NERO_DualArm_VR scripts/pico_dual_piper_teleop.py (9e15b3a), its current preset 'hold'
++(--algo uma --rot-frame tool --wrist hold --ready front --scale 0.5):
++  vr      the handle's moves x scale move the TCP from where tracking started. wrist hold: the gripper keeps its
++          orientation, except while grab is on, when it turns as the handle does about the room's axes, about its own tip
++          (VR grabs while X / A is held; UMA keys report clicks only, so a click on the outer key toggles grab).
++          Joystick x turns the gripper about its own axis, joystick y pushes it along that axis.
++          wrist hand: the gripper always turns as the handle does (the customer's "J4~J6 by the end effector"), and
++          joystick x turns it about its own axis (J6) on top of that.
++  hybrid  J1~J3 follow the UMA's J1~J3 (<uma>/joint_piper, Piper's convention) one to one; whatever the arm and the UMA
++          differ by when tracking starts is kept as an offset, so it starts anywhere without a jump (none after a Home that
++          aligned both). J4~J6 = the same orientation target, solved with J1~J3 held: Piper's wrist
++          axes meet in one point, so the wrist alone sets the orientation. Handle position and joystick y are unused.
++          wrist joint (hybrid only): no IK, a human wrist: J4 = the handle's twist about the UMA forearm, J5 = its
++          nose up / down there, its side-to-side is not followed (Piper has no such joint), J6 = joystick x. Each is
++          a joint delta from the start, as J1~J3 (user 2026-11-11: J4~J6 angles felt unrelated to the UMA's, and
++          J4 / J6 turning about one axis were hard to tell apart). It reads the forearm as Piper's FK at the UMA's
++          J1~J3 from the bridge's zero: start the bridge (or call reset_pose) with the UMA folded and the handle level
++          and straight on it; the Home long press re-zeroes nothing. With the wrist bent roll the forearm, not the
++          grip (a grip roll turns J4 more than 1:1); J6 is the joystick (45 deg/s at full).
++          wrist level (hybrid only): the gripper looks where the handle looks: its nose takes the handle's change of
++          slope against gravity by J5 and, damped, its sideways moves by J4 (no solver), J6 = joystick x, and joystick y
++          turns J5 on top of the slope's (LevelWrist).
++          wrist ik45 (hybrid only): wrist hand's IK on J4 / J5 alone, J6 pinned to joystick x (user 2026-11-11, to
++          compare with joint); the target turns with J6, so the IK does not undo the joystick.
++wrist_limit_margin_deg: hybrid's J4~J6 stop this far inside their limits (default 7, VR's; 1 lets J5 reach 69 deg for
++the cap); under 2 the wrist's start refusal goes too, so a wrist parked at its stop restarts.
++UMA J1~J3 whose encoder stops reporting (receive counts on <uma>/mt_sensor_status) stop tracking: the bridge goes on
++publishing the last angle (11-06: J2 silent 147 s, the arm's J2 stuck). In hybrid a step that would leave the box or a
++wall holds only the J1~J3 that cause it (the others go on: the arm slides along it) instead of the whole arm.
++Both solve VR's IK (UMA_Control's cost on a Frobenius orientation error, a pull to `ready`, a stiff wall 7 deg inside the
++limits, every joint within 0.1 rad of the last solve), One-Euro the solution, move the fastest joint at most 1 rad/s, at
++`rate` Hz, and hold any command that would leave the profile's workspace box or walls (not in VR: a safety layer here).
++Not ported: VR's packet clock and interpolator (its 23 Hz Wi-Fi stream; the UMA streams 200 Hz) and its hand-jump hold
++(optical tracking glitches; the UMA's position comes from encoders).
++Topics and the trigger service are teleop_single_arm_node's, so it drops in for it behind the real or the virtual UMA.
++"""
++
++import itertools
++import math
++import time
++
++import casadi
++import numpy as np
++import pinocchio as pin
++import rclpy
++from geometry_msgs.msg import PoseStamped
++from pinocchio import casadi as cpin
++from rcl_interfaces.msg import ParameterDescriptor
++from rclpy.executors import ExternalShutdownException
++from rclpy.node import Node
++from scipy.spatial.transform import Rotation
++from sensor_msgs.msg import JointState
++from std_msgs.msg import Bool
++from std_srvs.srv import Trigger
++from uma_msgs.msg import HandleState, MtSensorStatus
++
++try:
++    from .robot_profile import load_profile
++    from .teleop_state import installation_rotation
++except ImportError:  # Support execution as the installed ROS script.
++    from robot_profile import load_profile
++    from teleop_state import installation_rotation
++
++READY_FRONT_DEG = [0.0, 87.0, -41.0, 0.0, -41.0, 0.0]  # VR --ready front: gripper straight ahead, J5 41 deg off singular
++LIMIT_MARGIN_RAD = math.radians(5.0)  # tracking refuses this close to a limit (VR home_required)
++IK_LIMIT_MARGIN_RAD = math.radians(7.0)  # the IK's stiff wall
++MAX_STEP_RAD = 0.1  # per solve, every joint (UMA max_delta_q_rad)
++JUMP_REJECT_RAD = 0.5  # a solution this far from the last one is a branch flip: stop tracking
++MAX_SPEED = 1.0  # rad/s on the fastest joint, every joint scaled alike (VR step_toward)
++INPUT_STALE_S = 0.5
++STICK_DEADZONE, STICK_RATE = 0.15, math.radians(45.0)  # joystick x turns the gripper, squared for fine turns
++STICK_PUSH = 0.03  # m/s at full joystick y, along the gripper axis
++STICK_Y_J5 = -1.0  # wrist level: joystick y + -> J5 - = the nose up with J4 near 0 (flip if the handle's up/down is reversed)
++GRAB_SETTLE_S = 0.1  # a click tips the handle: grab references it this long after, and keeps the pose from before
++CLICK_SINGLE = 0x01
++SENSOR_STALE_S = 0.3  # a UMA encoder silent this long is dead (11-06 CAN: normal gaps <= 11 ms, dropouts >= 1.5 s)
++C_HT = Rotation.from_euler("y", 90, degrees=True).as_matrix()  # handle axes (x along it, z up) -> TCP (z along it)
++GIMBAL_RAD = math.radians(80.0)  # nose this far up / down: the twist is ill-defined, J4 holds there
++
++def stick_rate(x):
++    s = max(abs(x) - STICK_DEADZONE, 0.0) / (1.0 - STICK_DEADZONE)
++    return math.copysign(s * s * STICK_RATE, x)
++
++
++def rot_z(angle):
++    return Rotation.from_rotvec([0.0, 0.0, angle]).as_matrix()
++
++
++def turned(ref_hand, ref_tcp, hand, h, scale=1.0):
++    """ref_tcp turned as the hand has turned since ref_hand, about the room's axes (h: room -> arm model frame); scale < 1
++    turns it by that share of the hand's turn (fine mode)."""
++    d = hand @ ref_hand.T
++    if scale != 1.0:
++        d = Rotation.from_rotvec(Rotation.from_matrix(d).as_rotvec() * scale).as_matrix()
++    return h @ d @ h.T @ ref_tcp
++
++
++def step_toward(current, target, max_step):
++    """At most max_step on the joint that moves most, every joint by the same fraction (the TCP keeps its path)."""
++    delta = np.asarray(target, float) - current
++    peak = float(np.max(np.abs(delta)))
++    return np.asarray(target, float).copy() if peak <= max_step else current + delta * (max_step / peak)
++
++
++def ik_reject(previous, solution, lo, hi):
++    """None if usable; ik_invalid (keep the last command, retry next tick) or ik_jump (branch flip: stop)."""
++    if (solution is None or solution.shape != previous.shape or not np.isfinite(solution).all()
++            or np.any(solution < lo - 1e-5) or np.any(solution > hi + 1e-5)):
++        return "ik_invalid"
++    return "ik_jump" if np.any(np.abs(solution - previous) > JUMP_REJECT_RAD) else None
++
++
++def unwrap_near(q, prev):
++    """q (rad) moved by whole turns to the branch nearest prev (into -pi..pi when there is none). The bridge zeroes the
++    UMA's encoder angles without wrapping them, so an encoder crossing its 0/360 deg mark read as a 360 deg jump (J3 of
++    the bench UMA, 2026-11-06: offsets 313 then -41 deg) and stopped tracking as a glitch."""
++    q = np.asarray(q, float)
++    return (q + np.pi) % (2 * np.pi) - np.pi if prev is None else prev + (q - prev + np.pi) % (2 * np.pi) - np.pi
++
++
++def wrist_angles(model, data, tcp_id, uma, hand_rot):
++    """(twist, nose up / down, side-to-side) rad of the handle relative to the UMA forearm: Rz Ry Rx in Piper's TCP frame
++    with the wrist at zero at the UMA's J1~J3 (z = J4 axis, y = J5 axis), singular only at 90 deg up / down. Both are on
++    the UMA (the bridge world = its base), so the arm's mount (SPOT 30 deg) does not enter."""
++    pin.framesForwardKinematics(model, data, np.r_[uma, np.zeros(model.nq - 3)])
++    fore = data.oMf[model.getFrameId("base_link")].rotation.T @ data.oMf[tcp_id].rotation
++    return Rotation.from_matrix(fore.T @ hand_rot @ C_HT).as_euler("ZYX")
++
++
++class JointWrist:
++    """wrist joint: J4 / J5 = their start value + the handle's twist / nose up-down since (x scale), J6 by joystick x;
++    each clipped `margin` inside its limits on its own, so a joint at its stop never holds the others."""
++
++    def __init__(self, q_start, angles, lo, hi, margin, scale=1.0):
++        self.q0, self.ref = np.asarray(q_start[3:5], float).copy(), np.asarray(angles[:2], float).copy()
++        self.prev, self.j6, self.scale = self.ref.copy(), float(q_start[5]), scale
++        self.lo, self.hi = lo[3:] + margin, hi[3:] - margin
++
++    def __call__(self, angles, stick_x, dt):
++        a = np.array([float(unwrap_near(angles[0], self.prev[0])), angles[1]])  # twist across 180: no 360 jump
++        if abs(a[1]) > GIMBAL_RAD:  # J4 holds near the gimbal and resumes from there without a jump
++            self.ref[0] += a[0] - self.prev[0]
++        self.prev = a
++        j45 = np.clip(self.q0 + self.scale * (a - self.ref), self.lo[:2], self.hi[:2])
++        self.j6 = float(np.clip(self.j6 + stick_rate(stick_x) * dt, self.lo[2], self.hi[2]))
++        return np.r_[j45, self.j6]
++
++
++UP_FRAME = np.array([[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]])  # columns: x = up, so XYZ = heading, nose, roll
++
++
++def level_angles(rot):
++    """(heading, nose above level, roll about the nose) rad of a TCP-like frame (z = nose) in a z-up world."""
++    return Rotation.from_matrix(UP_FRAME.T @ rot).as_euler("XYZ")
++
++
++def tool_rot(model, data, tcp_id, q):
++    """The TCP's rotation in Piper's base.
++    shortcut: the base taken as level, wrong on SPOT's 30 deg mount: use the profile's level frame there."""
++    pin.framesForwardKinematics(model, data, q)
++    return data.oMf[model.getFrameId("base_link")].rotation.T @ data.oMf[tcp_id].rotation
++
++
++LEVEL_J4_DAMP = 0.5  # J4 turns sin(J5) / (sin(J5)^2 + this^2) of a sideways move of the nose: never more than it (max 1)
++LEVEL_J4_RATE = math.radians(120.0)  # rad/s (J5: twice), far under JUMP_REJECT_RAD a tick
++
++
++class LevelWrist:
++    """wrist level (user 2026-11-11: the gripper should look where the handle looks): no IK solver. The gripper's nose
++    takes the handle's change of heading and of slope against gravity since the start, by J4 / J5 in closed form for
++    the J1~J3 of the moment (so it stays while the arm moves); J6 = joystick x alone, the handle's roll is not used.
++    Piper has no sideways wrist joint: looking aside is J4's, and the straighter the wrist the more J4 it takes (11-11
++    bench: exact following turned J4 86 deg for 6 deg of handle; a spring to its start made it hop between J5 + and -,
++    122 deg for 1 deg). So J4 follows only the nose's sideways MOVES, damped (LEVEL_J4_DAMP): it never turns more than
++    the hand did, not at all with the wrist straight, and keeps its place while J5 nods through 0. The gripper's
++    sideways look therefore lags the handle's (about 2/3 of it at J5 40 deg); its slope stays J5's, exact."""
++
++    def __init__(self, q_start, angles, tool, lo, hi, margin, scale=1.0):
++        self.q, self.ref, self.prev = np.asarray(q_start[3:], float).copy(), np.array(angles[:2], float), np.array(angles[:2], float)
++        self.start, self.scale = np.array(tool[:2], float), scale  # the gripper's heading, nose at the start
++        self.d = None  # the nose's direction in the forearm frame at the last tick
++        self.lo, self.hi = lo[3:] + margin, hi[3:] - margin
++        self.j5_off = 0.0  # user 2026-11-12: joystick y's J5 on top of the slope's (self.q keeps the slope's J5)
++
++    def __call__(self, angles, fore, stick_x, dt, stick_y=0.0):
++        """fore: tool_rot at the J1~J3 of the moment with the wrist at zero (z = J4's axis, y = J5's)."""
++        a = np.array([float(unwrap_near(angles[0], self.prev[0])), angles[1]])
++        if abs(a[1]) > GIMBAL_RAD:  # nose near straight up / down: its heading is ill-defined, held
++            self.ref[0] += a[0] - self.prev[0]
++        self.prev = a
++        head, nose = self.start + self.scale * (a - self.ref)
++        d = fore.T @ UP_FRAME @ Rotation.from_euler("XY", [head, np.clip(nose, -np.pi / 2, np.pi / 2)]).as_matrix()[:, 2]
++        # the nose is (cos J4 sin J5, sin J4 sin J5, cos J5): a turn dJ4 moves it sin(J5) dJ4 along (-sin J4, cos J4, 0)
++        j4, s5 = self.q[0], math.sin(self.q[1])
++        if self.d is not None:
++            side = float(np.dot(d - self.d, [-math.sin(j4), math.cos(j4), 0.0]))
++            turn = side * s5 / (s5 * s5 + LEVEL_J4_DAMP ** 2)
++            j4 = float(np.clip(j4 + np.clip(turn, -LEVEL_J4_RATE * dt, LEVEL_J4_RATE * dt), self.lo[0], self.hi[0]))
++        self.d = d
++        # J5 for the wanted slope at this J4: up . nose = A cos(J5) + B sin(J5); the J5 nearest the last, the closest
++        # slope where it is out of reach
++        up = fore.T @ np.array([0.0, 0.0, 1.0])
++        A, B = up[2], up[0] * math.cos(j4) + up[1] * math.sin(j4)
++        mid = math.atan2(B, A)
++        half = math.acos(float(np.clip(math.sin(np.clip(nose, -np.pi / 2, np.pi / 2)) / max(math.hypot(A, B), 1e-9), -1, 1)))
++        j5 = min((mid + half, mid - half), key=lambda x: abs(unwrap_near(x - self.q[1], 0.0)))
++        j5 = float(np.clip(unwrap_near(j5, self.q[1]), self.lo[1], self.hi[1]))
++        j5 = self.q[1] + float(np.clip(j5 - self.q[1], -2 * LEVEL_J4_RATE * dt, 2 * LEVEL_J4_RATE * dt))  # no stop-to-stop flip
++        # clipped to the room J5 has left, so holding the joystick at a stop winds nothing up
++        self.j5_off = float(np.clip(self.j5_off + STICK_Y_J5 * stick_rate(stick_y) * dt, self.lo[1] - j5, self.hi[1] - j5))
++        j6 = float(np.clip(self.q[2] + stick_rate(stick_x) * dt, self.lo[2], self.hi[2]))
++        self.q = np.array([j4, j5, j6])
++        return np.array([j4, j5 + self.j5_off, j6])
++
++
++class SensorWatch:
++    """UMA J1~J3 encoders by their receive counts (mod 10000 in the bridges: compared, never ordered). No guard before
++    the first status (the virtual UMA sends none)."""
++
++    def __init__(self):
++        self.count = self.at = None
++
++    def update(self, counts, now):
++        if self.at is None:
++            self.count, self.at = list(counts), [now] * 3
++        for j in range(3):
++            if counts[j] != self.count[j]:
++                self.count[j], self.at[j] = counts[j], now
++
++    def dead(self, now):
++        late = [] if self.at is None else [f"J{j + 1}" for j in range(3) if now - self.at[j] > SENSOR_STALE_S]
++        return f"UMA {'/'.join(late)} sensor not responding" if late else ""
++
++
++def slide(model, data, profile, box, current, goal, max_step, free):
++    """The step toward goal; if it crosses the box / a wall, the same step with the fewest of J1..J<free> held, the others
++    moving (the arm slides along it, the wrist goes on); none passes: hold all. (cmd, held joints, the violation)."""
++    first = None
++    for k in range(free + 1):
++        for held in itertools.combinations(range(free), k):
++            g = np.array(goal, float)
++            g[list(held)] = current[list(held)]
++            cmd = step_toward(current, g, max_step)
++            violation = safety_violation(model, data, profile, box, cmd)
++            if violation is None:
++                return cmd, held, first
++            first = first or violation
++    return np.asarray(current, float).copy(), tuple(range(len(current))), first
++
++
++class OneEuro:
++    """NERO_DualArm_VR common/one_euro.py, shared=True: one cutoff for every joint, from the fastest, so they lag alike."""
++
++    def __init__(self, min_cutoff=2.0, beta=2.0, d_cutoff=1.0):
++        self.min_cutoff, self.beta, self.d_cutoff = min_cutoff, beta, d_cutoff
++        self.x = self.dx = self.t = None
++
++    @staticmethod
++    def _alpha(dt, cutoff):
++        r = 2 * math.pi * cutoff * dt
++        return r / (r + 1)
++
++    def __call__(self, x, t):
++        x = np.asarray(x, float)
++        if self.x is None:
++            self.x, self.dx, self.t = x.copy(), np.zeros_like(x), t
++            return self.x.copy()
++        dt = t - self.t
++        if dt <= 0:
++            return self.x.copy()
++        self.dx += self._alpha(dt, self.d_cutoff) * ((x - self.x) / dt - self.dx)
++        self.x += self._alpha(dt, self.min_cutoff + self.beta * float(np.abs(self.dx).max())) * (x - self.x)
++        self.t = t
++        return self.x.copy()
++
++
++class VrIK:
++    """VR's IK problem (pico_dual_piper_teleop SingleArmTracker.uma_ik). hybrid: J1~J3 pinned to a parameter, no position
++    term, the 0.1 rad step bound on the wrist only (J1~J3 follow the UMA, rate-limited after). pin_j6 (wrist ik45): J6
++    pinned too, the IK turns J4 / J5 only."""
++
++    def __init__(self, model, ee_id, ready, hybrid, margin=IK_LIMIT_MARGIN_RAD, pin_j6=False):  # margin: scalar / joint
++        self.lo, self.hi = model.lowerPositionLimit.copy(), model.upperPositionLimit.copy()
++        cmodel = cpin.Model(model)
++        cdata = cmodel.createData()
++        cq, ctf = casadi.SX.sym("q", model.nq), casadi.SX.sym("tf", 4, 4)
++        cpin.framesForwardKinematics(cmodel, cdata, cq)
++        ee = cdata.oMf[ee_id]
++        # |R - R_target|_F^2 / 2, not log6: log6's NaN Hessian at zero error failed 1 solve in 20 in VR
++        err = casadi.Function("err", [cq, ctf], [casadi.vertcat(
++            ee.translation - ctf[:3, 3], casadi.reshape(ee.rotation - ctf[:3, :3], 9, 1) / math.sqrt(2))])
++        jac = cpin.computeFrameJacobian(cmodel, cdata, cq, ee_id, pin.ReferenceFrame.LOCAL_WORLD_ALIGNED)
++        manip = casadi.Function("manip", [cq], [casadi.det(jac @ jac.T)])
++        self.opti = opti = casadi.Opti()
++        self.q, self.q_prev, self.tf = opti.variable(model.nq), opti.parameter(model.nq), opti.parameter(4, 4)
++        e, dq = err(self.q, self.tf), self.q - self.q_prev
++        wall = casadi.fmax(0, self.q - (self.hi - margin)) + casadi.fmax(0, self.lo + margin - self.q)
++        pos = 0 if hybrid else casadi.sumsqr(10 * e[:3])
++        # J4 held near where tracking started, hardest with the wrist straight (J5 ~ 0: there a sideways tilt of the
++        # gripper takes a 90 deg J4 turn; user 2026-11-06: J4 swung 90 deg on straight moves). The weight follows the
++        # last solve's J5 (a parameter, so J5 is not pushed around to cheapen J4); 0 = off.
++        self.j4_ref, self.j4_w = opti.parameter(), opti.parameter()
++        j4 = self.j4_w * casadi.cos(self.q_prev[4]) ** 8 * (self.q[3] - self.j4_ref) ** 2
++        opti.minimize(20 * (pos + casadi.sumsqr(e[3:])) + 5 * casadi.sumsqr(dq)
++                      - 0.02 * casadi.log(manip(self.q) + 1e-6) + 1e-3 * casadi.sumsqr(self.q - ready)
++                      + 1e4 * casadi.sumsqr(wall) + j4)
++        opti.set_value(self.j4_ref, 0.0)
++        opti.set_value(self.j4_w, 0.0)
++        opti.subject_to(opti.bounded(self.lo, self.q, self.hi))
++        free = slice(3, 5 if pin_j6 else None) if hybrid else slice(None)
++        opti.subject_to(opti.bounded(-MAX_STEP_RAD, dq[free], MAX_STEP_RAD))
++        self.q_fix = opti.parameter(3) if hybrid else None
++        if hybrid:
++            opti.subject_to(self.q[:3] == self.q_fix)
++        self.j6_fix = opti.parameter() if pin_j6 else None  # wrist ik45: J6 is the joystick's, the IK moves J4 / J5
++        if pin_j6:
++            opti.subject_to(self.q[5] == self.j6_fix)
++        opti.solver("ipopt", {"ipopt": {"print_level": 0, "max_iter": 50, "tol": 1e-4, "sb": "yes"}, "print_time": False})
++
++    def solve(self, q_prev, target, q_fix=None, j6=None):
++        """(solution or None, reject reason or None). The seed is nudged off q_prev and retried the other way once:
++        IPOPT's exact Hessian went NaN from some seeds in VR."""
++        self.opti.set_value(self.q_prev, q_prev)
++        self.opti.set_value(self.tf, target)
++        if q_fix is not None:
++            self.opti.set_value(self.q_fix, q_fix)
++        if j6 is not None:
++            self.opti.set_value(self.j6_fix, j6)
++        sol, reject = None, "ik_invalid"
++        for nudge in (1e-4, -1e-4):
++            seed = np.clip(q_prev + nudge, self.lo, self.hi)
++            if q_fix is not None:
++                seed[:3] = q_fix
++            if j6 is not None:
++                seed[5] = j6
++            self.opti.set_initial(self.q, seed)
++            try:
++                self.opti.solve_limited()
++                sol = np.asarray(self.opti.value(self.q), float).reshape(-1)
++                reject = ik_reject(q_prev, sol, self.lo, self.hi) if self.opti.stats().get("success") else "ik_invalid"
++            except RuntimeError:  # solve_limited raises on Invalid_Number_Detected
++                sol, reject = None, "ik_invalid"
++            if reject != "ik_invalid":
++                break
++        return sol, reject
++
++
++def build_model(profile, tcp_offset_z):
++    """The profile's arm with its runtime frames (ee, safety frames) and 'vr_tcp', tcp_offset_z along the ee parent's z."""
++    model = pin.buildModelFromUrdf(profile.urdf_path_abs)
++    if profile.locked_joints:
++        model = pin.buildReducedModel(model, [model.getJointId(n) for n in profile.locked_joints], np.zeros(model.nq))
++
++    def add(name, parent_joint, xyz, rpy=(0.0, 0.0, 0.0)):
++        model.addFrame(pin.Frame(name, model.getJointId(parent_joint),
++                                 pin.SE3(pin.rpy.rpyToMatrix(*rpy), np.asarray(xyz, float)), pin.FrameType.OP_FRAME))
++
++    parent = profile.ee_offset.parent_joint if profile.ee_offset else model.names[-1]
++    if profile.ee_frame is None and profile.ee_offset is not None:
++        add("ee", parent, profile.ee_offset.xyz, profile.ee_offset.rpy)
++    for name, sf in profile.safety_frames.items():
++        if sf.auto:  # at the URDF joint origin, as Arm_IK does
++            jid = model.getJointId(sf.parent_joint)
++            model.addFrame(pin.Frame(name, model.parents[jid], model.jointPlacements[jid], pin.FrameType.OP_FRAME))
++        else:
++            add(name, sf.parent_joint, sf.xyz, sf.rpy)
++    add("vr_tcp", parent, (0.0, 0.0, tcp_offset_z))
++    return model
++
++
++def safety_violation(model, data, profile, box, q):
++    """The workspace box or wall (the profile's safety block) that joints q would cross, None if none."""
++    pin.framesForwardKinematics(model, data, q)
++    frame = lambda name: data.oMf[model.getFrameId(name)]  # noqa: E731
++    if box is not None:
++        lo, hi = np.asarray(box.min) + box.margin, np.asarray(box.max) - box.margin
++        for name in box.protected_frames:
++            p = frame(box.frame).actInv(frame(name).translation)
++            if np.any(p < lo) or np.any(p > hi):
++                return f"workspace box ({name})"
++    for w in profile.virtual_walls:
++        for name in w.protected_frames:
++            dist = float(np.dot(w.normal, frame(w.frame).actInv(frame(name).translation) - np.asarray(w.point)))
++            if (dist < w.margin) if w.keep_side == "positive" else (dist > -w.margin):
++                return f"wall {w.name} ({name})"
++    return None
++
++
++class VrTeleopNode(Node):
++    def __init__(self):
++        super().__init__("vr_teleop_node")
++        p = self.declare_parameter
++        self.side = p("side", "right").value
++        self.mode = p("mode", "vr").value
++        self.wrist = p("wrist", "hold").value
++        self.scale = float(p("scale", 0.5).value)
++        self.rate = float(p("rate", 50.0).value)
++        self.feedback_timeout = float(p("feedback_timeout_sec", 1.0).value)
++        self.stick_full = float(p("stick_full_scale", 100.0).value)  # UMA joystick count at full deflection
++        ready = np.radians(np.asarray(p("ready_deg", READY_FRONT_DEG).value, float))
++        tcp_offset_z = float(p("tcp_offset_z", 0.13).value)  # VR's TCP: 13 cm out of joint6 (gripper tip)
++        profile_path = p("profile_path", "").value
++        self.uma_sign = np.asarray(p("uma_sign", [1.0, 1.0, 1.0]).value, float)  # hybrid: -1 flips a UMA joint seen reversed
++        j4_hold = float(p("j4_hold", 5.0).value)  # J4 kept near its start, mostly with J5 ~ 0 (VrIK); 0 = off
++        # fine mode (outer key click, wrist hand): the UMA's J1~J3 moves and the handle's turns at this share (D49 1)
++        self.fine_scale = float(p("fine_scale", 0.4).value)
++        self.euro_args = (float(p("euro_min_cutoff", 2.0).value), float(p("euro_beta", 2.0).value))  # D49 2
++        # F71: false = J1~J3 skip the One-Euro (hybrid: the UMA encoders are clean, about 36 ms less), the wrist keeps it
++        self.euro_arm = bool(p("euro_arm", True).value)
++        wrist_margin = float(p("wrist_limit_margin_deg", math.degrees(IK_LIMIT_MARGIN_RAD),
++                               ParameterDescriptor(dynamic_typing=True)).value)  # := 1 as well as 1.0
++        if (self.side not in ("left", "right") or self.mode not in ("vr", "hybrid")
++                or self.wrist not in ("hold", "hand", "joint", "ik45", "level")
++                or (self.wrist in ("joint", "ik45", "level") and self.mode != "hybrid")):
++            raise ValueError(f"side/mode/wrist: {self.side}/{self.mode}/{self.wrist} "
++                             "(wrist joint / ik45 / level: mode hybrid only)")
++        if self.wrist == "ik45":  # J6 pinned leaves J4 no 90 deg swing to hold off (11-06 sweep: 2.4 deg range without
++            j4_hold = 0.0         # it); it would only make J4 lag a twist of the straight wrist (24 of 30 deg)
++        if not 0.0 <= wrist_margin <= 20.0:
++            raise ValueError(f"wrist_limit_margin_deg {wrist_margin}: 0..20")
++        if not profile_path:
++            raise RuntimeError("profile_path required, e.g. uma_bringup/config/piper_profile.yaml")
++        self.profile = load_profile(profile_path)
++        self.box = self.profile.workspace_for(self.side)
++        if self.profile.nq != len(ready) or (self.mode == "hybrid" and self.profile.nq != 6):
++            raise ValueError(f"ready_deg has {len(ready)} values, the profile {self.profile.nq} joints (hybrid: Piper's 6)")
++
++        self.model = build_model(self.profile, tcp_offset_z)
++        self.data = self.model.createData()
++        self.tcp_id = self.model.getFrameId("vr_tcp")
++        self.lo, self.hi = self.model.lowerPositionLimit.copy(), self.model.upperPositionLimit.copy()
++        pin.framesForwardKinematics(self.model, self.data, pin.neutral(self.model))
++        base_rot = self.data.oMf[self.model.getFrameId(self.profile.base_frame)].rotation
++        # handle world -> arm base (installation) -> model root
++        self.h = base_rot @ installation_rotation(self.profile.installation_pos_for(self.side))
++        self.margin = np.full(self.profile.nq, IK_LIMIT_MARGIN_RAD)  # how far inside its limits each joint stops
++        if self.mode == "hybrid":
++            self.margin[3:] = math.radians(wrist_margin)
++        self.ik = VrIK(self.model, self.tcp_id, ready, self.mode == "hybrid", self.margin, self.wrist == "ik45")
++        self.ik.opti.set_value(self.ik.j4_w, j4_hold)
++        self.sensors = SensorWatch()
++        self.jw, self.wrist_now = None, None  # wrist joint
++
++        self.tracking = False
++        self.grab_on = False
++        self.fine, self.fine_ref, self.last_q_fix, self.last_target = False, None, None, None
++        self.feedback = (None, 0.0)  # (q, monotonic)
++        self.hand = (None, 0.0)  # (4x4 handle pose in the handle world, monotonic)
++        self.uma_q = (None, 0.0)  # hybrid: UMA J1~J3 (rad, Piper convention)
++        self.stick = (0.0, 0.0)
++        self.outer_count = self.inner_count = None
++        self.solve_ms, self.last_status, self.last_warn = [], 0.0, {}
++
++        s = self.side
++        uma = f"/uma_{s[0]}"
++        self.pub_cmd = self.create_publisher(JointState, f"/control/joint_states_{s}_raw", 10)
++        self.pub_enable = self.create_publisher(Bool, f"/{s}_teleop_enable", 1)
++        self.pub_fine = self.create_publisher(Bool, f"/{s}_fine_mode", 1)
++        self.create_subscription(JointState, f"/feedback/joint_states_{s}", self.on_feedback, 1)
++        self.create_subscription(PoseStamped, f"/{s}_handle_pose", self.on_hand, 1)
++        self.create_subscription(HandleState, f"{uma}/handle_state", self.on_handle_state, 10)
++        self.create_subscription(MtSensorStatus, f"{uma}/mt_sensor_status", self.on_sensor_status, 10)
++        if self.mode == "hybrid":
++            self.create_subscription(JointState, f"{uma}/joint_piper", self.on_uma_joint, 1)
++        self.create_service(Trigger, f"/{s}_teleop_trigger", self.on_trigger)
++        self.create_timer(1.0 / self.rate, self.tick)
++        self.create_timer(0.05, lambda: (self.pub_enable.publish(Bool(data=self.tracking)),
++                                         self.pub_fine.publish(Bool(data=self.tracking and self.fine))))
++        self.get_logger().info(
++            f"mode {self.mode}, wrist {self.wrist}, scale {self.scale:g}, {self.rate:g} Hz, tcp +{tcp_offset_z:g} m, "
++            f"ready {np.round(np.degrees(ready)).astype(int).tolist()} deg, workspace box {'on' if self.box else 'off'}, "
++            f"one-euro {self.euro_args[0]:g}/{self.euro_args[1]:g}{'' if self.euro_arm else ' (J4~J6 only)'}, fine x{self.fine_scale:g}, j4_hold {j4_hold:g}, "
++            f"uma_sign {self.uma_sign.astype(int).tolist()}, wrist limit margin {np.degrees(self.margin[3]):g} deg")
++
++    # ---- inputs -------------------------------------------------------------------------------------------------------
++    def on_feedback(self, msg):
++        try:
++            self.feedback = (self.profile.feedback_to_q(msg), time.monotonic())
++        except ValueError as exc:
++            self.warn("feedback", f"bad arm feedback: {exc}")
++
++    def on_hand(self, msg):
++        p, o = msg.pose.position, msg.pose.orientation
++        values = np.array([p.x, p.y, p.z, o.x, o.y, o.z, o.w], float)
++        if not np.isfinite(values).all() or np.linalg.norm(values[3:]) < 0.5:
++            self.stop("handle pose invalid")
++            return
++        mat = np.eye(4)
++        mat[:3, :3], mat[:3, 3] = Rotation.from_quat(values[3:]).as_matrix(), values[:3]
++        self.hand = (mat, time.monotonic())
++
++    def on_uma_joint(self, msg):
++        q = np.asarray(msg.position[:3], float)
++        if q.shape == (3,) and np.isfinite(q).all():
++            self.uma_q = (unwrap_near(q * self.uma_sign, self.uma_q[0]), time.monotonic())
++
++    def on_sensor_status(self, msg):  # receive_count[1..3] = the UMA's J1~J3 encoders (angle_list[1..3] in the bridges)
++        if len(msg.receive_count) >= 4:
++            self.sensors.update(msg.receive_count[1:4], time.monotonic())
++
++    def on_handle_state(self, msg):
++        self.stick = tuple(float(np.clip(v / self.stick_full, -1.0, 1.0)) for v in (msg.joystick_x, msg.joystick_y))
++        # an inner key click toggles teleop here, the only place (the bridge only syncs to teleop_enable and buzzes:
++        # toggling there too raced this, SPOT 2026-11-16); the outer one is key2 on the right handle, key1 on the left
++        keys = ((msg.key1_receive_count, msg.key1_click_type), (msg.key2_receive_count, msg.key2_click_type))
++        (inner, inner_click), (count, click) = keys if self.side == "right" else keys[::-1]
++        if self.inner_count is not None and inner != self.inner_count and inner_click == CLICK_SINGLE:
++            if self.tracking:
++                self.stop("inner key click")
++            else:
++                refused = self.start()
++                if refused:
++                    self.get_logger().warning(f"start refused (inner key click): {refused}")
++        self.inner_count = inner
++        if self.outer_count is not None and count != self.outer_count and click == CLICK_SINGLE \
++                and self.tracking and self.wrist == "hold":
++            self.grab_on = not self.grab_on
++            self.get_logger().info(f"grab {'on: the gripper turns with the handle' if self.grab_on else 'off'}")
++        # piper_uma_teleop: the outer click no longer toggles fine mode (x fine_scale); the arm always follows 1:1
++        self.outer_count = count
++
++    def set_fine(self, on):
++        """Fine mode on / off, going on from where the arm and the handle are now (no jump either way)."""
++        uma, hand = self.uma_q[0], self.hand[0]
++        if self.mode == "hybrid" and self.last_q_fix is None:
++            return  # a click before the first tick: nothing to go on from yet (fine_ref would stay None and crash tick)
++        if self.mode == "hybrid" and uma is not None and self.last_q_fix is not None:
++            if on:
++                self.fine_ref = (uma.copy(), self.last_q_fix.copy())
++            else:
++                self.offset = self.last_q_fix - uma
++        if hand is not None and self.last_target is not None:
++            self.start_hand, self.start_tcp, self.anchor = hand.copy(), self.last_target.copy(), None
++            self.turn = 0.0  # wrist hand: last_target holds the joystick's turn so far
++            if self.wrist == "ik45":
++                self.j6_ref = self.j6  # last_target holds the joystick's turn so far
++        if self.wrist == "joint" and self.wrist_now is not None:  # J4 / J5 go on from where they are, at the new scale
++            self.jw = JointWrist(self.ik_q, self.wrist_now, self.lo, self.hi, self.margin[3:],
++                                 self.fine_scale if on else 1.0)
++        if self.wrist == "level" and self.wrist_now is not None:
++            self.jw = self.level_wrist(self.ik_q, self.fine_scale if on else 1.0)
++        self.fine = on
++        self.get_logger().info(f"fine mode {'on: x' + str(self.fine_scale) if on else 'off'}")
++
++    def fresh(self, stamp, limit):
++        return 0.0 <= time.monotonic() - stamp <= limit
++
++    # ---- start / stop ---------------------------------------------------------------------------------------------------
++    def on_trigger(self, request, response):
++        if self.tracking:
++            self.stop("trigger")
++            response.success, response.message = True, "teleop off"
++            return response
++        refused = self.start()
++        response.success, response.message = refused is None, refused or "teleop on" + self.note
++        if refused:
++            self.get_logger().warning(f"start refused: {refused}")
++        return response
++
++    def start(self):
++        q, q_at = self.feedback
++        hand, hand_at = self.hand
++        if q is None or not self.fresh(q_at, self.feedback_timeout):
++            return "no fresh arm feedback"
++        if hand is None or not self.fresh(hand_at, INPUT_STALE_S):
++            return "no fresh handle pose"
++        dead = self.sensors.dead(hand_at)  # against the handle pose's arrival, not now: an executor stall delays both
++        if dead:
++            return dead
++        # VR: 5 deg = its 7 deg stop - 2, so a joint parked at the stop restarts; a stop under 2 deg refuses nothing
++        refuse = np.full(self.profile.nq, LIMIT_MARGIN_RAD) - (IK_LIMIT_MARGIN_RAD - self.margin)
++        if self.mode == "hybrid":
++            uma, uma_at = self.uma_q
++            if uma is None or not self.fresh(uma_at, INPUT_STALE_S):
++                return f"no fresh UMA joints on /uma_{self.side[0]}/joint_piper"
++            # arm minus UMA at the start: J1~J3 then follow the UMA's moves without a jump. The arm's reading past its own
++            # limit (J2 -2.2 deg at Home, 11-11) is clipped first, else the UMA had to make that up before the arm moved
++            self.offset = np.clip(q[:3], self.lo[:3], self.hi[:3]) - uma
++            refuse[:3] = 0.0  # J1~J3 follow the UMA directly; only the wrist needs room
++        near = (refuse > 0) & ((q < self.lo + refuse) | (q > self.hi - refuse))
++        if np.any(near):
++            j = int(np.flatnonzero(near)[0])
++            return f"J{j + 1} within {np.degrees(refuse[j]):g} deg of its limit: home the arm first (long press)"
++        self.current_q = q.copy()
++        self.ik_q = q.copy()
++        self.ik.opti.set_value(self.ik.j4_ref, q[3])
++        self.start_tcp = self.fk(q)
++        self.start_hand = hand.copy()
++        self.anchor, self.frozen = None, False
++        self.held, self.turn, self.grab, self.grab_log = self.start_tcp[:3, :3].copy(), 0.0, None, []
++        self.grab_on, self.goal = False, q.copy()
++        self.fine, self.fine_ref, self.last_q_fix, self.last_target = False, None, None, None
++        if self.wrist == "joint":
++            self.wrist_now = wrist_angles(self.model, self.data, self.tcp_id, uma, hand[:3, :3])
++            self.jw = JointWrist(q, self.wrist_now, self.lo, self.hi, self.margin[3:])
++        if self.wrist == "level":
++            self.wrist_now = level_angles(hand[:3, :3] @ C_HT)
++            self.jw = self.level_wrist(q)
++        self.j6 = self.j6_ref = float(q[5])  # ik45: J6 by the joystick from here
++        self.euro = OneEuro(*self.euro_args)
++        self.stamp = time.monotonic()
++        self.tracking = True
++        offset = np.degrees(self.offset) if self.mode == "hybrid" else np.zeros(3)
++        self.note = (f", J1~J3 {np.round(offset, 1).tolist()} deg off the UMA (Home aligns them)"
++                     if np.any(np.abs(offset) > 0.5) else "")
++        if self.wrist == "joint":  # J4 / J5 copy the handle's change: alike in angle, in direction only when aligned
++            off = np.degrees(unwrap_near(q[3:5] - self.wrist_now[:2], np.zeros(2)))
++            if np.any(np.abs(off) > 15):
++                self.note += f", J4/J5 {np.round(off).astype(int).tolist()} deg off the handle (Home, handle straight)"
++        self.get_logger().info(f"tracking from {np.round(np.degrees(q), 1).tolist()} deg{self.note}")
++        return None
++
++    def level_wrist(self, q, scale=1.0):
++        return LevelWrist(q, self.wrist_now, level_angles(tool_rot(self.model, self.data, self.tcp_id, q)), self.lo,
++                          self.hi, self.margin[3:], scale)
++
++    def stop(self, reason):
++        if self.tracking:
++            self.get_logger().info(f"tracking stopped ({reason})")
++        self.tracking, self.grab_on, self.fine = False, False, False
++
++    # ---- control --------------------------------------------------------------------------------------------------------
++    def fk(self, q):
++        pin.framesForwardKinematics(self.model, self.data, q)
++        return self.data.oMf[self.tcp_id].homogeneous.copy()
++
++    def target(self, hand, now):
++        """VR process_arm's target: position from the hand's moves (vr), orientation by the wrist mode."""
++        h, start_tcp = self.h, self.start_tcp
++        target = start_tcp.copy()
++        grab = self.wrist == "hold" and self.grab_on
++        if not grab and self.grab is not None:  # grab off: the click tipped the handle, keep the pose from before it
++            _, self.held, self.anchor = self.grab_log[0]
++            self.grab = None
++        if self.anchor is None:
++            self.anchor = (self.start_hand[:3, 3].copy(), start_tcp[:3, 3].copy())
++        fine = self.fine_scale if self.fine else 1.0
++        target[:3, 3] = self.anchor[1] + self.scale * fine * h @ (hand[:3, 3] - self.anchor[0])
++        if self.wrist in ("hand", "ik45"):
++            target[:3, :3] = turned(self.start_hand[:3, :3], start_tcp[:3, :3], hand[:3, :3], h, fine)
++            dt, self.stamp = min(max(now - self.stamp, 0.0), 0.1), now
++            if self.wrist == "ik45":  # J6 pinned to the joystick; the target turns with it, else J4 would undo it
++                self.j6 = float(np.clip(self.j6 + stick_rate(self.stick[0]) * dt,
++                                        self.lo[5] + self.margin[5], self.hi[5] - self.margin[5]))
++                target[:3, :3] = target[:3, :3] @ rot_z(self.j6 - self.j6_ref)
++            else:  # user 2026-11-12: joystick x turns the gripper about its own axis (J6) on top of the handle's turn
++                self.turn += self.stick_turn(dt)
++                target[:3, :3] = target[:3, :3] @ rot_z(self.turn)
++            return target
++        stick_x, stick_y = self.stick
++        dt = min(max(now - self.stamp, 0.0), 0.1)
++        self.stamp = now
++        self.turn += self.stick_turn(dt)
++        # Joystick y pushes the TCP along the gripper axis; while it pushes or grab is on the hand's moves are dropped
++        # (re-anchored each tick): pushed by hand a poke wandered sideways, and a hand turning swings the handle with it
++        push = 0.0 if self.mode == "hybrid" else stick_rate(stick_y) / STICK_RATE * STICK_PUSH * dt
++        if push or grab:
++            base = self.anchor[1] if self.frozen else target[:3, 3]
++            self.anchor = (hand[:3, 3].copy(), base + push * self.fk(self.current_q)[:3, 2])
++            target[:3, 3] = self.anchor[1]
++        self.frozen = bool(push) or grab
++        if grab:  # the gripper turns as the handle does, about the room's axes, from where it is
++            if self.grab is None:
++                self.grab, self.grab_log, self.turn = (now, hand[:3, :3], self.held @ rot_z(self.turn)), [], 0.0
++            t0, ref, held0 = self.grab
++            if now - t0 < GRAB_SETTLE_S:  # the click tips the handle: reference it once settled
++                self.grab = (t0, hand[:3, :3], held0)
++            else:
++                self.held = turned(ref, held0, hand[:3, :3], h)
++            self.grab_log = [e for e in self.grab_log if now - e[0] <= GRAB_SETTLE_S] + [(now, self.held, self.anchor)]
++        target[:3, :3] = self.held @ rot_z(self.turn)
++        return target
++
++    def stick_turn(self, dt):
++        """Joystick x's turn about the gripper axis this tick (wrist hand / hold), stopping short of J6's limits."""
++        rate = stick_rate(self.stick[0])
++        room = ((self.hi[5] - self.margin[5] - self.ik_q[5]) if rate > 0
++                else (self.lo[5] + self.margin[5] - self.ik_q[5]))
++        return min(rate * dt, max(room, 0.0)) if rate > 0 else max(rate * dt, min(room, 0.0))
++
++    def tick(self):
++        if not self.tracking:
++            return
++        now = time.monotonic()
++        hand, hand_at = self.hand
++        if not self.fresh(self.feedback[1], self.feedback_timeout):
++            return self.stop("arm feedback timed out")
++        if not self.fresh(hand_at, INPUT_STALE_S):
++            return self.stop("handle pose stale")
++        dead = self.sensors.dead(hand_at)  # the bridges publish the pose every loop, encoders or not
++        if dead:  # the bridge repeats a dead encoder's last angle: that joint would sit still, unannounced
++            return self.stop(dead)
++        q_fix = None
++        if self.mode == "hybrid":
++            uma, uma_at = self.uma_q
++            if not self.fresh(uma_at, INPUT_STALE_S):
++                return self.stop("UMA joints stale")
++            q_fix = np.clip(self.fine_ref[1] + self.fine_scale * (uma - self.fine_ref[0]) if self.fine
++                            else uma + self.offset, self.lo[:3], self.hi[:3])
++            self.last_q_fix = q_fix
++        if self.wrist == "joint":  # no IK: the wrist joints straight from the handle and the joystick
++            dt, self.stamp = min(max(now - self.stamp, 0.0), 0.1), now
++            self.wrist_now = wrist_angles(self.model, self.data, self.tcp_id, uma, hand[:3, :3])
++            target, sol = None, np.r_[q_fix, self.jw(self.wrist_now, self.stick[0], dt)]
++            reject = ik_reject(self.ik_q, sol, self.lo, self.hi)
++        elif self.wrist == "level":
++            dt, self.stamp = min(max(now - self.stamp, 0.0), 0.1), now
++            self.wrist_now = level_angles(hand[:3, :3] @ C_HT)
++            fore = tool_rot(self.model, self.data, self.tcp_id, np.r_[q_fix, np.zeros(3)])
++            target, sol = None, np.r_[q_fix, self.jw(self.wrist_now, fore, self.stick[0], dt, self.stick[1])]
++            reject = ik_reject(self.ik_q, sol, self.lo, self.hi)
++        else:
++            target = self.target(hand, now)
++            self.last_target = target
++            t0 = time.perf_counter()
++            sol, reject = self.ik.solve(self.ik_q, target, q_fix, self.j6 if self.wrist == "ik45" else None)
++            self.solve_ms.append(1000 * (time.perf_counter() - t0))
++        if reject == "ik_jump":
++            cause = "an IK branch flip" + (" or a UMA joint glitch" if self.mode == "hybrid" else "")
++            jump = np.degrees(np.asarray(sol) - self.ik_q)
++            j = int(np.argmax(np.abs(jump)))      # J1~J3: the UMA's joints (hybrid); J4~J6: the wrist IK (J5 near 0)
++            return self.stop(f"J{j + 1} would jump {jump[j]:+.0f} deg in one step, over "
++                             f"{math.degrees(JUMP_REJECT_RAD):.0f} ({cause})")
++        if reject:
++            self.warn("ik", "IK failed, keeping the last command")
++        else:
++            self.ik_q = sol
++            self.goal = self.euro(sol, now) if self.euro_arm else np.r_[sol[:3], self.euro(sol[3:], now)]
++        # VR holds all (a held joint would bend the TCP's path); hybrid holds only the J1~J3 that cross (11-11: 14 holds
++        # of the elbow box froze the whole arm, felt as "J2 does not move")
++        self.current_q, held, violation = slide(self.model, self.data, self.profile, self.box, self.current_q, self.goal,
++                                                MAX_SPEED / self.rate, 3 if self.mode == "hybrid" else 0)
++        if len(held) == len(self.current_q):
++            self.warn("safety", f"holding: the command would cross the {violation}")
++        elif held:
++            self.warn("safety", f"sliding along the {violation}: J{'/J'.join(str(j + 1) for j in held)} held")
++        names, positions = self.profile.q_to_command(self.current_q)
++        msg = JointState(name=names, position=positions)
++        msg.header.stamp = self.get_clock().now().to_msg()
++        self.pub_cmd.publish(msg)
++        if now - self.last_status > 2.0:
++            self.status(target, now)
++
++    def status(self, target, now):
++        lag = f", lag {np.degrees(np.abs(self.goal - self.current_q)).max():.0f} deg"  # the residual is blind to holds
++        if target is None and self.wrist == "level":
++            head, nose, _ = np.degrees(self.wrist_now)
++            tip = np.degrees(level_angles(tool_rot(self.model, self.data, self.tcp_id, self.ik_q)))
++            self.get_logger().info(f"handle heading {head:+.0f}, nose {nose:+.0f} (+ = up); gripper heading {tip[0]:+.0f}, "
++                                   f"nose {tip[1]:+.0f} deg, J4 {math.degrees(self.ik_q[3]):+.0f}, "
++                                   f"J5 {math.degrees(self.ik_q[4]):+.0f}{lag}")
++            self.last_status = now
++            return
++        if target is None:  # wrist joint
++            twist, nose, side = np.degrees(self.wrist_now)
++            self.get_logger().info(f"handle on the UMA forearm: twist {twist:+.0f}, nose {nose:+.0f} (+ = down), "
++                                   f"side-to-side {side:+.0f} deg (not followed){lag}")
++            self.last_status = now
++            return
++        reached = self.fk(self.ik_q)
++        ori = np.degrees(Rotation.from_matrix(reached[:3, :3] @ target[:3, :3].T).magnitude())
++        pos = "" if self.mode == "hybrid" else f"{1000 * np.linalg.norm(reached[:3, 3] - target[:3, 3]):.1f} mm, "
++        ms = np.asarray(self.solve_ms) if self.solve_ms else np.zeros(1)
++        self.get_logger().info(f"IK {ms.mean():.1f} ms (max {ms.max():.1f}), residual {pos}{ori:.1f} deg{lag}"
++                               + (f", grab {'on' if self.grab_on else 'off'}" if self.wrist == "hold" else ""))
++        self.solve_ms, self.last_status = [], now
++
++    def warn(self, key, text):  # at most once a second per kind
++        now = time.monotonic()
++        if now - self.last_warn.get(key, 0.0) > 1.0:
++            self.last_warn[key] = now
++            self.get_logger().warning(text)
++
++
++def main(args=None):
++    rclpy.init(args=args)
++    node = VrTeleopNode()
++    try:
++        rclpy.spin(node)
++    except (KeyboardInterrupt, ExternalShutdownException):
++        pass
++    except Exception:
++        if rclpy.ok():
++            raise  # a real error; otherwise Ctrl-C tore the context down mid-callback
++    finally:
++        node.destroy_node()
++        rclpy.try_shutdown()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/uma_kinematics/agx_arm_ctrl/package.xml b/uma_kinematics/agx_arm_ctrl/package.xml
+index 11bf3d6..3b6e79b 100644
+--- a/uma_kinematics/agx_arm_ctrl/package.xml
++++ b/uma_kinematics/agx_arm_ctrl/package.xml
+@@ -11,6 +11,8 @@
+   <depend>sensor_msgs</depend>
+   <depend>geometry_msgs</depend>
+   <depend>std_srvs</depend>
++  <depend>std_msgs</depend>
++  <depend>uma_msgs</depend>
+   <depend>builtin_interfaces</depend>
+   <depend>agx_arm_msgs</depend>
+   <depend>launch</depend>
+diff --git a/uma_kinematics/agx_arm_ctrl/setup.py b/uma_kinematics/agx_arm_ctrl/setup.py
+index f3a6afb..cfeedd2 100644
+--- a/uma_kinematics/agx_arm_ctrl/setup.py
++++ b/uma_kinematics/agx_arm_ctrl/setup.py
+@@ -32,6 +32,7 @@ setup(
+         'console_scripts': [
+             'agx_arm_ctrl_single = agx_arm_ctrl.agx_arm_ctrl_single_node:main',
+             'teleop_single_arm = agx_arm_ctrl.teleop_single_arm_node:main',
++            'vr_teleop = agx_arm_ctrl.vr_teleop_node:main',
+         ],
+     },
+ )
+diff --git a/uma_kinematics/agx_arm_ctrl/test/test_vr_teleop.py b/uma_kinematics/agx_arm_ctrl/test/test_vr_teleop.py
+new file mode 100644
+index 0000000..366edeb
+--- /dev/null
++++ b/uma_kinematics/agx_arm_ctrl/test/test_vr_teleop.py
+@@ -0,0 +1,334 @@
++"""vr_teleop_node's IK and safety check on the bundled Piper profile (needs the sourced workspace for package://)."""
++
++from pathlib import Path
++
++import numpy as np
++import pinocchio as pin
++from scipy.spatial.transform import Rotation
++
++from agx_arm_ctrl.robot_profile import load_profile
++from agx_arm_ctrl.vr_teleop_node import (
++    C_HT, READY_FRONT_DEG, STICK_RATE, JointWrist, LevelWrist, OneEuro, SensorWatch, VrIK, build_model, rot_z, safety_violation,
++    level_angles, slide, step_toward, tool_rot, unwrap_near, wrist_angles,
++)
++
++PROFILE = load_profile(str(Path(__file__).resolve().parents[3] / "uma_bringup" / "config" / "piper_profile.yaml"))
++MODEL = build_model(PROFILE, 0.13)
++DATA = MODEL.createData()
++TCP = MODEL.getFrameId("vr_tcp")
++READY = np.radians(READY_FRONT_DEG)
++
++
++def fk(q):
++    pin.framesForwardKinematics(MODEL, DATA, q)
++    return DATA.oMf[TCP].homogeneous.copy()
++
++
++def converge(ik, q, target, q_fix=None, steps=40):
++    for _ in range(steps):  # 0.1 rad per solve at most, as in the node
++        sol, reject = ik.solve(q, target, q_fix)
++        assert reject is None, reject
++        q = sol
++    return q
++
++
++def test_hybrid_pins_j1_j3_and_turns_only_the_wrist():
++    ik = VrIK(MODEL, TCP, READY, hybrid=True)
++    q_fix = READY[:3] + [0.2, 0.1, -0.1]
++    target = fk(READY)
++    target[:3, :3] = Rotation.from_euler("z", 25, degrees=True).as_matrix() @ target[:3, :3]
++    q = converge(ik, READY.copy(), target, q_fix)
++    assert np.allclose(q[:3], q_fix, atol=1e-6)
++    assert Rotation.from_matrix(fk(q)[:3, :3] @ target[:3, :3].T).magnitude() < np.radians(1.0)
++
++
++def test_vr_ik_follows_a_pose():
++    ik = VrIK(MODEL, TCP, READY, hybrid=False)
++    target = fk(READY)
++    target[:3, 3] += [0.0, 0.05, -0.03]
++    target[:3, :3] = target[:3, :3] @ rot_z(np.radians(20))  # a twist about the gripper axis
++    reached = fk(converge(ik, READY.copy(), target))
++    assert np.linalg.norm(reached[:3, 3] - target[:3, 3]) < 0.002
++    assert Rotation.from_matrix(reached[:3, :3] @ target[:3, :3].T).magnitude() < np.radians(1.0)
++
++
++def test_safety_violation_flags_the_elbow_leaving_the_box():
++    box = PROFILE.workspace_for("right")
++    assert safety_violation(MODEL, DATA, PROFILE, box, READY) is None
++    forward = READY.copy()
++    forward[1] = np.radians(175)  # the elbow (link3) goes past the box's front face
++    assert safety_violation(MODEL, DATA, PROFILE, box, forward) == "workspace box (link3)"
++    assert safety_violation(MODEL, DATA, PROFILE, None, forward) is None
++
++
++def test_step_toward_and_one_euro():
++    step = step_toward(np.zeros(3), [0.1, -0.05, 0.0], 0.02)
++    assert np.isclose(np.max(np.abs(step)), 0.02) and np.allclose(step / step[0], [1.0, -0.5, 0.0])
++    f = OneEuro()
++    assert np.allclose(f([3.0, 1.0], 0.0), [3.0, 1.0]) and np.allclose(f([5.0, 1.0], 0.0), [3.0, 1.0])
++    assert 3.0 < f([5.0, 1.0], 0.02)[0] < 5.0  # moves toward the new value, does not jump
++
++
++def test_unwrap_near_keeps_a_wrapping_uma_joint_continuous():
++    """The bench UMA's J3 read -313.5 deg at 46.5 deg (the bridge does not wrap its zeroed angles)."""
++    q = unwrap_near(np.radians([0.0, -30.0, -313.5]), None)
++    assert np.allclose(np.degrees(q), [0.0, -30.0, 46.5])
++    q = unwrap_near(np.radians([0.0, -30.0, -359.0]), q)          # 1 deg on, across the mark: no 360 deg jump
++    assert np.allclose(np.degrees(q), [0.0, -30.0, 1.0])
++    q = unwrap_near(np.radians([0.0, -30.0, 2.0]), q)
++    assert np.allclose(np.degrees(q), [0.0, -30.0, 2.0])
++
++
++def test_j4_hold_stops_the_90_deg_swing_with_the_wrist_straight():
++    """User 2026-11-06: J4 swung 90 deg on straight moves. J1~J3 sweep (yaw 25, reach 15 deg) with the gripper's start
++    orientation held: from J5 ~ 0 J4 stays (the gripper turns with the arm instead); from READY it still compensates."""
++    ik = VrIK(MODEL, TCP, READY, True)
++    ik.opti.set_value(ik.j4_w, 5.0)
++    for start, j4_lo, j4_hi in (([0, 60, -60, 0, 0.5, 0], 0.0, 5.0), (READY_FRONT_DEG, 25.0, 40.0)):
++        q = np.radians(start)
++        ik.opti.set_value(ik.j4_ref, q[3])
++        target, j4 = fk(q), [q[3]]
++        for k in range(1, 61):
++            sol, reject = ik.solve(q, target, np.radians(start[:3]) + np.radians([25.0, 15.0, -15.0]) * k / 60)
++            assert reject is None, reject
++            q = sol
++            j4.append(q[3])
++        assert j4_lo <= np.degrees(np.ptp(j4)) <= j4_hi, (start, np.degrees(np.ptp(j4)))
++
++
++def test_fine_mode_toggles_without_a_jump_and_scales_moves():
++    """D49 1: fine mode goes on and off from where the arm is; meanwhile J1~J3 move at fine_scale of the UMA's moves."""
++    from types import SimpleNamespace as NS
++    from agx_arm_ctrl.vr_teleop_node import VrTeleopNode
++    n = NS(mode="hybrid", wrist="hand", fine_scale=0.4, fine=False, fine_ref=None, offset=np.radians([5.0, -3.0, 2.0]),
++           anchor=(0, 0), get_logger=lambda: NS(info=lambda *_: None))
++    uma = np.radians([10.0, 20.0, -30.0])
++    n.uma_q, n.hand = (uma, 0.0), (np.eye(4), 0.0)
++    n.last_q_fix, n.last_target = uma + n.offset, np.eye(4)
++    VrTeleopNode.set_fine(n, True)
++    q_on = n.fine_ref[1] + n.fine_scale * (uma - n.fine_ref[0])
++    assert np.allclose(q_on, uma + np.radians([5.0, -3.0, 2.0]))            # no jump going on
++    uma2 = uma + np.radians([10.0, 0.0, 0.0])
++    q_fine = n.fine_ref[1] + n.fine_scale * (uma2 - n.fine_ref[0])
++    assert np.isclose(np.degrees(q_fine - q_on)[0], 4.0)                     # 10 deg on the UMA -> 4 deg on the arm
++    n.uma_q, n.last_q_fix = (uma2, 0.0), q_fine
++    VrTeleopNode.set_fine(n, False)
++    assert np.allclose(uma2 + n.offset, q_fine)                              # no jump going off
++
++
++def test_joint_wrist_follows_twist_and_nose_one_joint_each():
++    """wrist joint (user 2026-11-11): twist about the UMA forearm -> J4 only, nose up/down -> J5 only, side-to-side -> none,
++    joystick x -> J6 only; each stops 1 deg inside its limit without holding the others."""
++    uma = READY[:3]
++    pin.framesForwardKinematics(MODEL, DATA, np.r_[uma, 0.0, 0.0, 0.0])
++    fore = DATA.oMf[MODEL.getFrameId("base_link")].rotation.T @ DATA.oMf[TCP].rotation
++
++    def hand(twist, nose, side):  # the handle on the UMA forearm, in the bridge world
++        return fore @ Rotation.from_euler("ZYX", [twist, nose, side], degrees=True).as_matrix() @ C_HT.T
++
++    assert np.allclose(np.degrees(wrist_angles(MODEL, DATA, TCP, uma, hand(20, -30, 10))), [20, -30, 10])
++    lo, hi, margin = MODEL.lowerPositionLimit, MODEL.upperPositionLimit, np.radians([1.0, 1.0, 1.0])
++    start = hand(0, 0, 0)
++    turned_about_forearm = Rotation.from_rotvec(fore[:, 2] * np.radians(30)).as_matrix() @ start  # a pronation
++    for h, dq in ((turned_about_forearm, [30, 0, 0]), (hand(0, 20, 0), [0, 20, 0]), (hand(0, 0, 25), [0, 0, 0])):
++        jw = JointWrist(READY, wrist_angles(MODEL, DATA, TCP, uma, start), lo, hi, margin)
++        assert np.allclose(np.degrees(jw(wrist_angles(MODEL, DATA, TCP, uma, h), 0.0, 0.02) - READY[3:]), dq, atol=1e-6)
++    jw = JointWrist(READY, wrist_angles(MODEL, DATA, TCP, uma, start), lo, hi, margin)
++    a = wrist_angles(MODEL, DATA, TCP, uma, start)
++    assert np.isclose(jw(a, 1.0, 1.0)[2] - READY[5], STICK_RATE)  # full right 1 s: J6 +45 deg
++    assert np.isclose(jw(a, 0.1, 1.0)[2] - READY[5], STICK_RATE)  # inside the deadzone: J6 stays
++    q = jw(wrist_angles(MODEL, DATA, TCP, uma, hand(0, -60, 0)), 1.0, 10.0)  # J5 -41 - 60 and J6 far past their stops
++    assert np.isclose(np.degrees(q[1]), -69.0) and np.isclose(np.degrees(q[2]), 119.0) and np.isclose(q[0], READY[3])
++
++
++def test_wrist_margin_lets_j5_reach_69_and_restarts_past_the_stop():
++    """J5 -68~-70 in the cap work; the default 7 deg stop held it at -63."""
++    margin = np.r_[np.full(3, np.radians(7)), np.full(3, np.radians(1))]
++    ik = VrIK(MODEL, TCP, READY, True, margin)
++    at_limit = READY.copy()
++    at_limit[4] = np.radians(-70)
++    target = fk(at_limit)
++    target[:3, :3] = target[:3, :3] @ Rotation.from_euler("y", -5, degrees=True).as_matrix()  # = J5 -75 (J6 is 0)
++    q = converge(ik, READY.copy(), target, READY[:3], steps=60)
++    assert -69.1 < np.degrees(q[4]) < -68.9, np.degrees(q[4])
++    parked = q.copy()
++    parked[4] = np.radians(-70.1)  # a taught cap pose read -70.1
++    sol, reject = ik.solve(parked, target, parked[:3])
++    assert reject is None and np.degrees(sol[4]) > -70.0
++
++
++def test_slide_holds_only_the_joint_that_leaves_the_box():
++    """11-11: the elbow box froze the whole arm (14 holds); now J1 holds at the box, J2 and the wrist go on."""
++    box = PROFILE.workspace_for("left")
++    cur = np.radians([30, 20, -30, 0, 30, 0])  # at J2 20 the box allows |J1| <= ~31
++    goal = cur + np.radians([10, 2, 0, 5, 0, 0])
++    assert safety_violation(MODEL, DATA, PROFILE, box, step_toward(cur, goal, 0.02)) == "workspace box (link3)"
++    cmd, held, why = slide(MODEL, DATA, PROFILE, box, cur, goal, 0.02, 3)
++    assert held == (0,) and why == "workspace box (link3)"
++    assert cmd[0] == cur[0] and cmd[1] > cur[1] and cmd[3] > cur[3]
++    assert safety_violation(MODEL, DATA, PROFILE, box, cmd) is None
++    cmd, held, _ = slide(MODEL, DATA, PROFILE, box, cur, goal, 0.02, 0)  # vr: hold all, as before
++    assert np.array_equal(cmd, cur) and len(held) == 6
++
++
++def test_sensor_watch_names_a_silent_uma_encoder():
++    """11-06: UMA J2 (0x202) went silent 147 s; the bridge kept publishing its last angle at 200 Hz."""
++    w = SensorWatch()
++    assert w.dead(10.0) == ""                                  # no status yet (virtual UMA): no guard
++    w.update([9998, 5, 7], 0.0)
++    w.update([9999, 6, 8], 0.2)
++    w.update([0, 6, 9], 0.3)                                    # counts wrap at 10000: a change, not an order
++    assert w.dead(0.45) == ""
++    assert w.dead(0.55) == "UMA J2 sensor not responding"     # J2 last heard at 0.2 (> 0.3 s); J1/J3 at 0.3
++    assert w.dead(0.65) == "UMA J1/J2/J3 sensor not responding"
++
++
++def test_fine_click_before_the_first_tick_is_ignored():
++    """An outer-key click between start and the first tick left fine on with fine_ref None: the next tick crashed."""
++    from types import SimpleNamespace as NS
++    from agx_arm_ctrl.vr_teleop_node import VrTeleopNode
++    n = NS(mode="hybrid", wrist="joint", fine=False, fine_ref=None, last_q_fix=None, uma_q=(np.zeros(3), 0.0),
++           hand=(np.eye(4), 0.0))
++    VrTeleopNode.set_fine(n, True)
++    assert n.fine is False and n.fine_ref is None
++
++
++def test_ik45_pins_j6_to_the_joystick_and_moves_only_j4_j5():
++    """wrist ik45 (user 2026-11-11): J6 only by the joystick; the target turns with it, so J4 / J5 stay put."""
++    ik = VrIK(MODEL, TCP, READY, True, pin_j6=True)
++    q = READY.copy()
++    for k in range(1, 31):                                    # the joystick turns J6 1 deg a tick (45 deg/s at 50 Hz)
++        j6 = READY[5] + np.radians(k)
++        target = fk(READY)
++        target[:3, :3] = target[:3, :3] @ rot_z(j6 - READY[5])   # as target() does for the joystick's turn
++        q, reject = ik.solve(q, target, READY[:3], j6)
++        assert reject is None, reject
++    assert np.isclose(q[5], j6) and np.allclose(q[:5], READY[:5], atol=np.radians(0.2))
++    straight = np.radians([0, 60, -60, 0, 0.5, 0])            # wrist straight: a twist of the handle goes to J4
++    target = fk(straight)
++    target[:3, :3] = target[:3, :3] @ rot_z(np.radians(25))
++    q = straight.copy()
++    for _ in range(20):
++        q, reject = ik.solve(q, target, straight[:3], straight[5])
++        assert reject is None, reject
++    assert np.isclose(q[5], straight[5]) and 20 < np.degrees(q[3]) < 26
++
++
++def test_inner_key_single_click_toggles_tracking():
++    """User 2026-11-16: one click of the teleop (inner) key starts, the next stops (11-11: it only stopped; the double
++    click toggled in the bridge and did not always stop). The double click does nothing. A refused start only warns."""
++    from types import SimpleNamespace as NS
++    from agx_arm_ctrl.vr_teleop_node import VrTeleopNode
++    calls, warnings = [], []
++    msg = lambda inner, click: NS(joystick_x=0.0, joystick_y=0.0, key1_receive_count=0, key1_click_type=0,  # noqa: E731
++                                  key2_receive_count=inner, key2_click_type=click)  # left handle: inner = key2
++    n = NS(side="left", stick_full=1.0, inner_count=None, outer_count=None, tracking=True, wrist="joint",
++           stop=lambda why: calls.append(("stop", why)), start=lambda: calls.append(("start",)) or n.refuse,
++           refuse=None, get_logger=lambda: NS(warning=warnings.append))
++    VrTeleopNode.on_handle_state(n, msg(4, 1))   # the first message only sets the count
++    assert not calls
++    VrTeleopNode.on_handle_state(n, msg(5, 2))   # double click: nothing
++    assert not calls
++    VrTeleopNode.on_handle_state(n, msg(6, 1))   # on: a click stops
++    assert calls == [("stop", "inner key click")]
++    n.tracking = False
++    VrTeleopNode.on_handle_state(n, msg(7, 1))   # off: a click starts
++    assert calls[-1] == ("start",) and not warnings
++    n.refuse = "no fresh arm feedback"
++    VrTeleopNode.on_handle_state(n, msg(8, 1))   # refused: logged, nothing else
++    assert calls[-1] == ("start",) and len(calls) == 3 and "no fresh arm feedback" in warnings[0]
++    VrTeleopNode.on_handle_state(n, msg(8, 1))   # the same count again (a repeated message): no click
++    assert len(calls) == 3
++
++
++def test_level_wrist_looks_where_the_handle_looks():
++    """wrist level (user 2026-11-11): the gripper's nose takes the handle's change of heading and slope, and keeps both
++    while the arm moves; J6 is the joystick's only; near the forearm's line J4 holds instead of swinging."""
++    from agx_arm_ctrl.vr_teleop_node import UP_FRAME as UP
++    lo, hi, margin = MODEL.lowerPositionLimit, MODEL.upperPositionLimit, np.radians([1.0, 1.0, 1.0])
++    look = lambda q: np.degrees(level_angles(tool_rot(MODEL, DATA, TCP, q))[:2])  # noqa: E731  heading, nose
++
++    def hand(yaw, pitch, roll=0.0):
++        return UP @ Rotation.from_euler("XYZ", [yaw, pitch, roll], degrees=True).as_matrix() @ C_HT.T
++
++    def run(lw, q, h, stick=0.0, ticks=150):
++        q = q.copy()
++        for _ in range(ticks):
++            fore = tool_rot(MODEL, DATA, TCP, np.r_[q[:3], np.zeros(3)])
++            new = lw(level_angles(h @ C_HT), fore, stick, 0.02)
++            assert np.abs(new - q[3:]).max() < 0.1                    # never a jump the node would stop on
++            q[3:] = new
++        return q
++
++    start = lambda q, h: LevelWrist(q, level_angles(h @ C_HT), level_angles(tool_rot(MODEL, DATA, TCP, q)), lo, hi, margin)  # noqa: E731
++    assert np.allclose(np.degrees(level_angles(hand(40, -30, 15) @ C_HT)), [40, -30, 15])
++    lw = start(READY, hand(5, -10))
++    assert np.allclose(run(lw, READY, hand(5, -10))[3:], READY[3:], atol=1e-6)        # nothing moved: nothing moves
++    q = READY.copy()
++    for k in range(1, 31):                                          # look 30 left and 15 down; the roll is not used
++        q = run(lw, q, hand(5 + k, -10 - k / 2, 40), ticks=3)
++    d = look(q) - look(READY)                                       # part of the turn; J4 turned less than the hand did
++    assert 12 < d[0] < 30 and abs(d[1] + 15) < 0.01 and abs(np.degrees(q[3] - READY[3])) < 35 and q[5] == READY[5], (d, q)
++    moved = q.copy()
++    moved[:3] += np.radians([0.0, -15.0, 5.0])                      # J2 / J3 move under a still handle: the slope stays
++    moved = run(lw, moved, hand(35, -25))
++    assert abs(look(moved)[1] - look(q)[1]) < 0.01, (look(moved), look(q))
++    out = run(lw, moved, hand(35, -25), stick=1.0, ticks=50)        # joystick 1 s: J6 +45 only
++    assert np.isclose(out[5] - moved[5], STICK_RATE) and np.allclose(out[3:5], moved[3:5])
++    straight = np.radians([0.0, 87.0, -41.0, 0.0, 0.0, 0.0])        # wrist straight (11-11 bench: 6 deg -> J4 -86)
++    lw, out = start(straight, hand(0, 0)), straight
++    for y in np.linspace(0, 60, 60):
++        out = run(lw, out, hand(y, 0), ticks=3)
++    assert abs(np.degrees(out[3])) < 1.0                            # no J4 for a sideways turn of a straight wrist
++    bent = np.radians([0.0, 87.0, -41.0, -40.0, 30.0, 0.0])         # nodding through straight keeps J4 (bench: hopped 122)
++    lw, out, seen = start(bent, hand(0, -20)), bent, []
++    for p in list(np.linspace(-20, 40, 60)) + list(np.linspace(40, -20, 60)):
++        out = run(lw, out, hand(0, p), ticks=3)
++        seen.append(np.degrees(out[3]))
++    assert max(seen) - min(seen) < 25, (min(seen), max(seen))
++
++
++def test_hand_joystick_turns_only_j6_and_stops_inside_its_limit():
++    """User 2026-11-12: wrist hand had no joystick; joystick x now turns J6 on top of the handle's turn (handle still)."""
++    from types import SimpleNamespace as NS
++    from agx_arm_ctrl.vr_teleop_node import VrTeleopNode
++    ik = VrIK(MODEL, TCP, READY, True)
++    margin = np.full(6, np.radians(7.0))
++    n = NS(wrist="hand", h=np.eye(3), start_tcp=fk(READY), start_hand=np.eye(4), anchor=None, grab=None, grab_on=False,
++           fine=False, fine_scale=0.4, scale=1.0, stick=(1.0, 0.0), stamp=0.0, turn=0.0, ik_q=READY.copy(),
++           lo=MODEL.lowerPositionLimit, hi=MODEL.upperPositionLimit, margin=margin)
++    n.stick_turn = lambda dt: VrTeleopNode.stick_turn(n, dt)
++
++    def run(ticks, t0=0.0):
++        for k in range(1, ticks + 1):                     # 50 Hz, full joystick: 0.9 deg a tick
++            n.ik_q, reject = ik.solve(n.ik_q, VrTeleopNode.target(n, np.eye(4), t0 + k * 0.02), READY[:3])
++            assert reject is None, reject
++
++    run(30)
++    n.stick = (0.0, 0.0)
++    run(20, 0.6)                                                                       # let go: the IK settles
++    assert np.isclose(np.degrees(n.ik_q[5] - READY[5]), 27.0, atol=0.3)               # 0.6 s x 45 deg/s
++    assert np.allclose(n.ik_q[:5], READY[:5], atol=np.radians(0.5))                   # J1~J5 stay
++    n.stick = (1.0, 0.0)
++    run(400, 1.0)                                                                      # held on: J6 to its stop
++    assert np.isclose(n.ik_q[5], n.hi[5] - margin[5], atol=np.radians(1.0))
++
++
++def test_level_joystick_y_turns_j5_and_stops_inside_its_limit():
++    """wrist level (user 2026-11-12): joystick y turns J5 on top of the slope's (+ = the nose up with J4 near 0), J5 stays
++    where it was let go, and holding it at J5's stop winds nothing up."""
++    from agx_arm_ctrl.vr_teleop_node import STICK_Y_J5
++    lo, hi, margin = MODEL.lowerPositionLimit, MODEL.upperPositionLimit, np.radians([1.0, 1.0, 1.0])
++    ang = np.array([0.3, -0.2, 0.0])                                # a still handle
++    lw = LevelWrist(READY, ang, level_angles(tool_rot(MODEL, DATA, TCP, READY)), lo, hi, margin)
++    fore = tool_rot(MODEL, DATA, TCP, np.r_[READY[:3], np.zeros(3)])
++    nose = lambda w: np.degrees(level_angles(tool_rot(MODEL, DATA, TCP, np.r_[READY[:3], w]))[1])  # noqa: E731
++    for y in [1.0] * 25 + [0.0] * 25:                               # full up 0.5 s, then let go
++        q = lw(ang, fore, 0.0, 0.02, y)
++    assert np.isclose(q[1] - READY[4], STICK_Y_J5 * STICK_RATE * 0.5) and np.allclose(q[[0, 2]], READY[[3, 5]]), q
++    assert nose(q) > nose(READY[3:]) + 20
++    for _ in range(400):                                            # held at the stop
++        q = lw(ang, fore, 0.0, 0.02, 1.0)
++    assert np.isclose(q[1], lw.lo[1] if STICK_Y_J5 < 0 else lw.hi[1])
++    back = lw(ang, fore, 0.0, 0.02, -1.0)                           # the other way moves at once
++    assert np.isclose(back[1] - q[1], -STICK_Y_J5 * STICK_RATE * 0.02)
+diff --git a/uma_ros/include/uma_ros/uma_ros_messenger.hpp b/uma_ros/include/uma_ros/uma_ros_messenger.hpp
+index 749fd47..20b71a7 100644
+--- a/uma_ros/include/uma_ros/uma_ros_messenger.hpp
++++ b/uma_ros/include/uma_ros/uma_ros_messenger.hpp
+@@ -116,6 +116,7 @@ private:
+ 
+     // Publishers
+     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_publisher_;
++    rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_piper_publisher_;
+     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr sim_joint_publisher_;
+     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr remote_joint_publisher_;
+     rclcpp::Publisher<uma_msgs::msg::MtSensorStatus>::SharedPtr sensor_status_publisher_;
+diff --git a/uma_ros/scripts/uma_ros_py_node.py b/uma_ros/scripts/uma_ros_py_node.py
+index 5c6d5bd..df01829 100755
+--- a/uma_ros/scripts/uma_ros_py_node.py
++++ b/uma_ros/scripts/uma_ros_py_node.py
+@@ -316,6 +316,7 @@ class UmaBridgeNode(Node):
+         self.declare_parameters_all()
+ 
+         self.joint_publisher = self.create_publisher(JointState, "~/joint", 200)
++        self.joint_piper_publisher = self.create_publisher(JointState, "~/joint_piper", 200)
+         if self.publish_sim_joint:
+             self.sim_joint_publisher = self.create_publisher(
+                 JointState, "/joint_states_single", 200
+@@ -813,6 +814,11 @@ class UmaBridgeNode(Node):
+         )
+         gripper_pos = self.get_gripper_width() / 2.0
+ 
++        # J1~J3 zeroed and signed as Piper's joint1~3: vr_teleop's hybrid mode maps them onto the arm directly
++        joint_piper = JointState(name=["joint1", "joint2", "joint3"], position=[angle0, angle1, angle2])
++        joint_piper.header.stamp = self.get_clock().now().to_msg()
++        self.joint_piper_publisher.publish(joint_piper)
++
+         cur_imu_diff_quatd = _quat_mul(self.imu_zero_quatd, self.imu_diff_quatd)
+         if self.imu_reverse:
+             diff_roll, diff_pitch, diff_yaw = _quat_to_rpy(self.imu_diff_quatd)
+@@ -953,13 +959,16 @@ class UmaBridgeNode(Node):
+     def analyze_key_event_action(self, key_id: int, click_type: int) -> None:
+         """Side key gesture, aligned with the C++ AnalyzeKeyEventAction.
+ 
+-        KEY_LEFT = 0x01, KEY_RIGHT = 0x02; CLICK_DOUBLE = 0x02, CLICK_LONG = 0x03.
+-        Left handle toggles teleop with the RIGHT (inner) key; right handle with
+-        the LEFT (inner) key. Double click toggles teleop; long press returns home.
++        KEY_LEFT = 0x01, KEY_RIGHT = 0x02; CLICK_LONG = 0x03.
++        The inner key is the RIGHT key on the left handle, the LEFT key on the right handle.
++        Long press returns home. Clicks do not toggle teleop here (SPOT, 2026-11-16): vr_teleop
++        toggles it on an inner single click itself, and the reset thread syncs trigger_action
++        (and buzzes the handle). Toggling here too raced it: this runs in the state timer, the
++        sleep held back /teleop_enable, and the stale value re-called the server, turning teleop
++        back on. The double click (the old toggle) does nothing.
+         """
+         KEY_LEFT = 0x01
+         KEY_RIGHT = 0x02
+-        CLICK_DOUBLE = 0x02
+         CLICK_LONG = 0x03
+ 
+         is_left_handle = (
+@@ -976,18 +985,6 @@ class UmaBridgeNode(Node):
+         if not is_inside_key:
+             return
+ 
+-        if click_type == CLICK_DOUBLE:
+-            if self.teleop_enable:
+-                self._sleep(self.double_press_timeout)
+-
+-            def toggle_teleop() -> None:
+-                next_action = not self.is_trigger_action
+-                self.get_logger().info(f"[side key trigger] -> {'true' if next_action else 'false'}")
+-                self.set_parameters([rclpy.parameter.Parameter("trigger_action", value=next_action)])
+-
+-            self._spawn_thread(toggle_teleop)
+-            return
+-
+         if click_type == CLICK_LONG:
+             if not self.teleop_enable:
+                 self.get_logger().info("[side key init]")
+diff --git a/uma_ros/src/uma_ros_messenger.cpp b/uma_ros/src/uma_ros_messenger.cpp
+index c97a4c8..0d7544c 100644
+--- a/uma_ros/src/uma_ros_messenger.cpp
++++ b/uma_ros/src/uma_ros_messenger.cpp
+@@ -51,6 +51,7 @@ void UmaRosMessenger::SetupSubscription()
+ 
+     // Publisher
+     joint_publisher_ = this->create_publisher<sensor_msgs::msg::JointState>("~/joint", 200);
++    joint_piper_publisher_ = this->create_publisher<sensor_msgs::msg::JointState>("~/joint_piper", 200);
+     if (publish_sim_joint_)
+     {
+         sim_joint_publisher_ = this->create_publisher<sensor_msgs::msg::JointState>("/joint_states_single", 200);
+@@ -629,6 +630,13 @@ void UmaRosMessenger::UpdateAndPublishPose()
+     double angle2 = -angle_reverse_k * (angle_list[3] - angle2_base) + add_angle * angle_value;// + arm_home_state_vec.at(2);
+     double gripper_pos = GetGripperWidth()/2;
+ 
++    // J1~J3 zeroed and signed as Piper's joint1~3: vr_teleop's hybrid mode maps them onto the arm directly
++    sensor_msgs::msg::JointState joint_piper;
++    joint_piper.header.stamp = this->now();
++    joint_piper.name = {"joint1", "joint2", "joint3"};
++    joint_piper.position = {angle0, angle1, angle2};
++    joint_piper_publisher_->publish(joint_piper);
++
+     auto cur_imu_diff_quatd = imu_zero_quatd * imu_diff_quatd;
+     if (imu_reverse)
+     {
+diff --git a/uma_sim/launch/compare.launch.py b/uma_sim/launch/compare.launch.py
+new file mode 100644
+index 0000000..8638182
+--- /dev/null
++++ b/uma_sim/launch/compare.launch.py
+@@ -0,0 +1,114 @@
++"""Three teleop algorithms side by side on one virtual UMA (RViz, GUI sliders):
++
++  1 uma     UMA_Control's teleop (teleop_single_arm_node: Pinocchio IK on the handle pose)
++  2 vr      the VR teleop's algorithm, its current 'hold' preset (vr_teleop_node mode:=vr)
++  3 hybrid  J1~J3 from the UMA's joints, J4~J6 by the VR algorithm (vr_teleop_node mode:=hybrid)
++
++Each route has its teleop, an arm_gate and a Piper; all three hear the same virtual UMA. Every Piper is simulated unless
++real:=uma|vr|hybrid: that route then drives the real Piper (driver on arm_port at speed_percent), the other two stay
++simulated beside it. The trigger opens and closes every route's gripper, as uma_ros's bridge does (agx_gripper profiles).
++"""
++
++import os
++
++import xacro
++from ament_index_python.packages import get_package_share_directory
++
++from agx_arm_ctrl.robot_profile import _resolve_urdf_path, load_profile  # private helper: package:// without pinocchio
++from launch import LaunchDescription
++from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
++from launch.conditions import IfCondition
++from launch.launch_description_sources import PythonLaunchDescriptionSource
++from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
++from launch_ros.actions import Node
++from launch_ros.substitutions import FindPackageShare
++
++READY_FRONT_DEG = [0.0, 87.0, -41.0, 0.0, -41.0, 0.0]  # the VR 'front' ready pose: every route's HOME
++ROUTES = (  # name, RViz label (no spaces: RViz's view-facing text draws one ~20 characters wide), y (m), teleop, params
++    ("uma", "1:UMA_default", 0.6, "teleop_single_arm", {}),
++    ("vr", "2:VR_hold", 0.0, "vr_teleop", {"mode": "vr"}),
++    ("hybrid", "3:J1-3_joint+VR_wrist", -0.6, "vr_teleop", {"mode": "hybrid"}),
++)
++PY = {"prefix": "python3", "additional_env": {"PYTHONNOUSERSITE": "1"}}  # the env's python, as the repo's launches
++
++
++def build(context):
++    arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
++    side, real, profile_path = arg("side"), arg("real"), arg("profile_path")
++    profile = load_profile(profile_path, validate_robot=False)  # the launch process may lack pinocchio, as in demo_piper
++    effector = profile.effector_type_for(side) or "none"
++    if effector == "agx_gripper":  # shown with its gripper, as uma_description's display picks the model
++        urdf = xacro.process_file(os.path.join(get_package_share_directory("uma_description"), "urdf", "piper", "urdf",
++                                               "piper_with_gripper_description.xacro")).toxml()
++    else:
++        with open(_resolve_urdf_path(profile.urdf_path)[0], encoding="utf-8") as f:
++            urdf = f.read()
++    # Other stacks on this ROS domain publish /<side>_handle_pose too (the VR teleop does): keep the handle's topics apart
++    uma = f"/uma_{side[0]}"
++    handle = [(t, f"/uma_sim{t}") for t in (f"/{side}_handle_pose", f"{uma}/joint_piper", f"{uma}/handle_state",
++                                            f"{uma}/mt_sensor_status")]  # a real UMA's encoder counts must not stop the sim
++    actions = []
++    for name, label, y, executable, params in ROUTES:
++        topics = [f"/control/joint_states_{side}_raw", f"/{side}_teleop_enable", f"/{side}_teleop_trigger",
++                  f"/{side}_arm_home"]
++        if name != real:  # the real route keeps the driver's own topics
++            topics += [f"/feedback/joint_states_{side}", f"/control/move_js_{side}"]
++        remaps = [(t, f"/{name}{t}") for t in topics]
++        feedback = dict(remaps).get(f"/feedback/joint_states_{side}", f"/feedback/joint_states_{side}")
++        if executable == "vr_teleop":
++            wrist = arg("wrist")  # joint / ik45 are hybrid's only: vr then shows hand beside it
++            params = {**params, "wrist": "hand" if wrist in ("joint", "ik45", "level") and params["mode"] != "hybrid" else wrist,
++                      "wrist_limit_margin_deg": float(arg("wrist_limit_margin_deg"))}
++        actions += [
++            Node(package="agx_arm_ctrl", executable=executable, name=f"teleop_{name}", output="screen", **PY,
++                 parameters=[{"side": side, "profile_path": profile_path, **params}], remappings=remaps + handle),
++            Node(package="uma_sim", executable="arm_gate", name=f"arm_{name}", output="screen", **PY,
++                 parameters=[{"side": side, "simulate": name != real, "home_deg": READY_FRONT_DEG}], remappings=remaps),
++            Node(package="robot_state_publisher", executable="robot_state_publisher", namespace=name,
++                 parameters=[{"robot_description": urdf, "frame_prefix": f"{name}/"}],
++                 remappings=[("joint_states", feedback)]),
++            Node(package="tf2_ros", executable="static_transform_publisher", name=f"place_{name}",
++                 arguments=["--y", str(y), "--frame-id", "world", "--child-frame-id", f"{name}/world"]),
++        ]
++        if name == real:  # the demos' driver launch: every topic gets the side suffix (bare /control/joint_states is
++            # what the VR teleop publishes on this domain)
++            actions.append(IncludeLaunchDescription(
++                PythonLaunchDescriptionSource(os.path.join(get_package_share_directory("agx_arm_ctrl"), "launch",
++                                                           "start_single_agx_arm.launch.py")),
++                launch_arguments={"can_port": arg("arm_port"), "arm_type": "piper", "effector_type": effector,
++                                  "installation_pos": profile.installation_pos_for(side),
++                                  "firmware_version": profile.firmware_version, "speed_percent": arg("speed_percent"),
++                                  "topics_end": f"_{side}"}.items()))
++    actions += [
++        Node(package="uma_sim", executable="virtual_uma", output="screen", **PY, remappings=handle,
++             parameters=[{"side": side, "routes": [r[0] for r in ROUTES], "labels": [r[1] for r in ROUTES]}]),
++        Node(package="tf2_ros", executable="static_transform_publisher", name="place_virtual_uma",
++             arguments=["--x", "-0.9", "--frame-id", "world", "--child-frame-id", "uma_world"]),
++        Node(package="uma_sim", executable="uma_gui", **PY, parameters=[
++             {"home_deg": READY_FRONT_DEG, "routes": [r[0] for r in ROUTES], "labels": [r[1] for r in ROUTES]}],
++             condition=IfCondition(arg("gui"))),
++        Node(package="rviz2", executable="rviz2", condition=IfCondition(arg("rviz")),
++             arguments=["-d", PathJoinSubstitution([FindPackageShare("uma_sim"), "rviz", "compare.rviz"])]),
++    ]
++    return actions
++
++
++def generate_launch_description():
++    return LaunchDescription([
++        DeclareLaunchArgument("real", default_value="none", choices=["none", *(r[0] for r in ROUTES)],
++                              description="Route that drives the real Piper; none: all simulated."),
++        DeclareLaunchArgument("side", default_value="right", choices=["left", "right"]),
++        DeclareLaunchArgument("profile_path", default_value=PathJoinSubstitution(
++            [FindPackageShare("uma_bringup"), "config", "piper_profile.yaml"])),
++        DeclareLaunchArgument("wrist", default_value="hold", choices=["hold", "hand", "joint", "ik45", "level"],
++                              description="vr / hybrid: hold (the VR preset) or hand (gripper follows the handle); "
++                                          "joint: hybrid's wrist as joints (J4 twist, J5 nose, J6 joystick); ik45: IK on J4/J5, "
++                                          "J6 joystick; level: gripper looks where the handle looks (J4/J5), J6 joystick; for these vr shows hand."),
++        DeclareLaunchArgument("wrist_limit_margin_deg", default_value="7.0",
++                              description="hybrid: J4~J6 stop this far inside their limits (1: J5 to 69 deg)."),
++        DeclareLaunchArgument("arm_port", default_value="right_arm", description="real: the Piper's CAN interface."),
++        DeclareLaunchArgument("speed_percent", default_value="30", description="real: driver speed limit (%)."),
++        DeclareLaunchArgument("gui", default_value="true"),
++        DeclareLaunchArgument("rviz", default_value="true"),
++        OpaqueFunction(function=build),
++    ])
+diff --git a/uma_sim/package.xml b/uma_sim/package.xml
+new file mode 100644
+index 0000000..1f94f99
+--- /dev/null
++++ b/uma_sim/package.xml
+@@ -0,0 +1,33 @@
++<?xml version="1.0"?>
++<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
++<package format="3">
++  <name>uma_sim</name>
++  <version>0.1.0</version>
++  <description>Virtual UMA handle and simulated Piper arms to compare teleop algorithms without hardware</description>
++  <maintainer email="hh.choe@wego-robotics.com">WeGo Robotics</maintainer>
++  <license>Apache-2.0</license>
++
++  <exec_depend>rclpy</exec_depend>
++  <exec_depend>sensor_msgs</exec_depend>
++  <exec_depend>geometry_msgs</exec_depend>
++  <exec_depend>std_msgs</exec_depend>
++  <exec_depend>std_srvs</exec_depend>
++  <exec_depend>visualization_msgs</exec_depend>
++  <exec_depend>uma_msgs</exec_depend>
++  <exec_depend>uma_bringup</exec_depend>
++  <exec_depend>agx_arm_ctrl</exec_depend>
++  <exec_depend>ament_index_python</exec_depend>
++  <exec_depend>uma_description</exec_depend>
++  <exec_depend>xacro</exec_depend>
++  <exec_depend>robot_state_publisher</exec_depend>
++  <exec_depend>tf2_ros</exec_depend>
++  <exec_depend>rviz2</exec_depend>
++  <exec_depend>python3-tk</exec_depend>
++  <exec_depend>python3-numpy</exec_depend>
++  <exec_depend>python3-scipy</exec_depend>
++  <test_depend>python3-pytest</test_depend>
++
++  <export>
++    <build_type>ament_python</build_type>
++  </export>
++</package>
+diff --git a/uma_sim/resource/uma_sim b/uma_sim/resource/uma_sim
+new file mode 100644
+index 0000000..e69de29
+diff --git a/uma_sim/rviz/compare.rviz b/uma_sim/rviz/compare.rviz
+new file mode 100644
+index 0000000..15ec854
+--- /dev/null
++++ b/uma_sim/rviz/compare.rviz
+@@ -0,0 +1,99 @@
++Panels:
++  - Class: rviz_common/Displays
++    Name: Displays
++Visualization Manager:
++  Class: ""
++  Displays:
++    - Class: rviz_default_plugins/Grid
++      Name: Grid
++      Enabled: true
++      Cell Size: 0.1
++      Plane Cell Count: 30
++      Color: 120; 120; 120
++      Reference Frame: <Fixed Frame>
++      Value: true
++    - Class: rviz_default_plugins/RobotModel
++      Name: 1 UMA default
++      Enabled: true
++      Description Source: Topic
++      Description Topic:
++        Depth: 5
++        Durability Policy: Transient Local
++        History Policy: Keep Last
++        Reliability Policy: Reliable
++        Value: /uma/robot_description
++      TF Prefix: uma
++      Visual Enabled: true
++      Collision Enabled: false
++      Alpha: 1
++      Value: true
++    - Class: rviz_default_plugins/RobotModel
++      Name: 2 VR hold
++      Enabled: true
++      Description Source: Topic
++      Description Topic:
++        Depth: 5
++        Durability Policy: Transient Local
++        History Policy: Keep Last
++        Reliability Policy: Reliable
++        Value: /vr/robot_description
++      TF Prefix: vr
++      Visual Enabled: true
++      Collision Enabled: false
++      Alpha: 1
++      Value: true
++    - Class: rviz_default_plugins/RobotModel
++      Name: 3 J1-3 joint + VR wrist
++      Enabled: true
++      Description Source: Topic
++      Description Topic:
++        Depth: 5
++        Durability Policy: Transient Local
++        History Policy: Keep Last
++        Reliability Policy: Reliable
++        Value: /hybrid/robot_description
++      TF Prefix: hybrid
++      Visual Enabled: true
++      Collision Enabled: false
++      Alpha: 1
++      Value: true
++    - Class: rviz_default_plugins/MarkerArray
++      Name: Virtual UMA and labels
++      Enabled: true
++      Topic:
++        Depth: 5
++        Durability Policy: Volatile
++        History Policy: Keep Last
++        Reliability Policy: Reliable
++        Value: /uma_sim/markers
++      Value: true
++  Enabled: true
++  Global Options:
++    Background Color: 40; 42; 48
++    Fixed Frame: world
++    Frame Rate: 30
++  Name: root
++  Tools:
++    - Class: rviz_default_plugins/Interact
++    - Class: rviz_default_plugins/MoveCamera
++  Value: true
++  Views:
++    Current:
++      Class: rviz_default_plugins/Orbit
++      Name: Current View
++      Target Frame: <Fixed Frame>
++      Focal Point:
++        X: -0.25
++        Y: 0
++        Z: 0.25
++      Distance: 2.9
++      Pitch: 0.45
++      Yaw: 0.55
++      Near Clip Distance: 0.01
++      Value: Orbit (rviz)
++    Saved: ~
++Window Geometry:
++  Width: 1280
++  Height: 800
++  Displays:
++    collapsed: false
+diff --git a/uma_sim/setup.cfg b/uma_sim/setup.cfg
+new file mode 100644
+index 0000000..d684abd
+--- /dev/null
++++ b/uma_sim/setup.cfg
+@@ -0,0 +1,4 @@
++[develop]
++script_dir=$base/lib/uma_sim
++[install]
++install_scripts=$base/lib/uma_sim
+diff --git a/uma_sim/setup.py b/uma_sim/setup.py
+new file mode 100644
+index 0000000..a25876a
+--- /dev/null
++++ b/uma_sim/setup.py
+@@ -0,0 +1,31 @@
++import os
++from glob import glob
++
++from setuptools import find_packages, setup
++
++package_name = "uma_sim"
++
++setup(
++    name=package_name,
++    version="0.1.0",
++    packages=find_packages(exclude=["test"]),
++    data_files=[
++        ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
++        ("share/" + package_name, ["package.xml"]),
++        (os.path.join("share", package_name, "launch"), glob("launch/*.launch.py")),
++        (os.path.join("share", package_name, "rviz"), glob("rviz/*.rviz")),
++    ],
++    install_requires=["setuptools"],
++    zip_safe=True,
++    maintainer="WeGo Robotics",
++    maintainer_email="hh.choe@wego-robotics.com",
++    description="Virtual UMA handle and simulated Piper arms to compare teleop algorithms without hardware",
++    license="Apache-2.0",
++    entry_points={
++        "console_scripts": [
++            "virtual_uma = uma_sim.virtual_uma:main",
++            "uma_gui = uma_sim.uma_gui:main",
++            "arm_gate = uma_sim.arm_gate:main",
++        ],
++    },
++)
+diff --git a/uma_sim/uma_sim/__init__.py b/uma_sim/uma_sim/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/uma_sim/uma_sim/arm_gate.py b/uma_sim/uma_sim/arm_gate.py
+new file mode 100644
+index 0000000..1dddd9a
+--- /dev/null
++++ b/uma_sim/uma_sim/arm_gate.py
+@@ -0,0 +1,149 @@
++#!/usr/bin/env python3
++"""One route's Piper behind its teleop, as uma_ros's bridge and the arm driver are behind the real handle.
++
++Commands on /control/joint_states_<side>_raw pass only while that teleop is on (the bridge's RemoteJointCallback);
++/<side>_arm_home homes the arm while it is off (the bridge's long press). simulate:=true stands in for the driver:
++commands move the joints at most max_speed, fed back on /feedback/joint_states_<side> at `rate`, with the gripper
++opening (joint 'gripper', m) that /control/joint_states_<side> commands, as the driver takes the bridge's.
++simulate:=false forwards them to the real driver on /control/move_js_<side> and homes from its feedback.
++"""
++
++import time
++
++import numpy as np
++import rclpy
++from rclpy.executors import ExternalShutdownException
++from rclpy.node import Node
++from sensor_msgs.msg import JointState
++from std_msgs.msg import Bool
++from std_srvs.srv import Trigger
++
++READY_FRONT_DEG = [0.0, 87.0, -41.0, 0.0, -41.0, 0.0]
++GRIPPER_SPEED = 0.1  # m/s of jaw opening
++ENABLE_STALE_S = 0.5  # the teleop publishes its state at 20 Hz
++FEEDBACK_STALE_S = 0.5
++
++
++def step_toward(current, target, max_step):
++    """At most max_step on the joint that moves most, every joint by the same fraction."""
++    delta = target - current
++    peak = float(np.max(np.abs(delta)))
++    return target.copy() if peak <= max_step else current + delta * (max_step / peak)
++
++
++class ArmGate(Node):
++    def __init__(self):
++        super().__init__("arm_gate")
++        p = self.declare_parameter
++        side = p("side", "right").value
++        self.simulate = bool(p("simulate", True).value)
++        self.names = list(p("joint_names", [f"joint{i}" for i in range(1, 7)]).value)
++        self.home = np.radians(np.asarray(p("home_deg", READY_FRONT_DEG).value, float))
++        self.max_speed = float(p("max_speed", 3.0).value)  # rad/s per joint: Piper's joints top out near 180 deg/s
++        self.home_speed = float(p("home_speed", 0.5).value)  # rad/s on the fastest joint while homing
++        self.dt = 1.0 / float(p("rate", 200.0).value)
++        self.q = np.radians(np.asarray(p("start_deg", [0.0] * 6).value, float))  # sim: a powered-on Piper rests at 0
++        self.target = self.q.copy()
++        self.enabled = (False, 0.0)
++        self.homing = False
++        self.feedback = (None, 0.0)  # real: (q, monotonic)
++        self.gripper = self.gripper_target = 0.07  # sim: open, as the trigger at rest asks
++        if self.simulate:
++            self.pub = self.create_publisher(JointState, f"/feedback/joint_states_{side}", 10)
++            self.create_subscription(JointState, f"/control/joint_states_{side}", self.on_gripper, 10)
++        else:
++            self.pub = self.create_publisher(JointState, f"/control/move_js_{side}", 10)
++            self.create_subscription(JointState, f"/feedback/joint_states_{side}", self.on_feedback, 10)
++        self.create_subscription(JointState, f"/control/joint_states_{side}_raw", self.on_command, 10)
++        self.create_subscription(Bool, f"/{side}_teleop_enable",
++                                 lambda m: setattr(self, "enabled", (m.data, time.monotonic())), 10)
++        self.create_service(Trigger, f"/{side}_arm_home", self.on_home)
++        self.create_timer(self.dt, self.tick)
++
++    def teleop_on(self):
++        on, at = self.enabled
++        return on and time.monotonic() - at < ENABLE_STALE_S
++
++    def pick(self, msg, base):
++        """msg's positions for our joints, by name; the others from base."""
++        q = base.copy()
++        for name, value in zip(msg.name, msg.position):
++            if name in self.names:
++                q[self.names.index(name)] = value
++        return q
++
++    def on_feedback(self, msg):
++        q = self.pick(msg, np.full(len(self.names), np.nan))
++        if np.isfinite(q).all():
++            self.feedback = (q, time.monotonic())
++
++    def on_gripper(self, msg):  # the bridge's agx_gripper command: joint 'gripper', the opening in metres
++        if "gripper" in msg.name:
++            self.gripper_target = float(msg.position[msg.name.index("gripper")])
++
++    def on_command(self, msg):
++        if not self.teleop_on():
++            return
++        self.homing = False
++        if self.simulate:
++            self.target = self.pick(msg, self.target)
++        else:
++            self.pub.publish(msg)
++
++    def on_home(self, request, response):
++        if self.teleop_on():
++            response.success, response.message = False, "home refused: teleop is on"
++            return response
++        if not self.simulate:
++            q, at = self.feedback
++            if q is None or time.monotonic() - at > FEEDBACK_STALE_S:
++                response.success, response.message = False, "home refused: no fresh arm feedback"
++                return response
++            self.q = q.copy()
++        self.homing = True
++        response.success, response.message = True, f"homing to {np.round(np.degrees(self.home), 1).tolist()} deg"
++        return response
++
++    def tick(self):
++        if self.homing:
++            if self.teleop_on():
++                self.homing = False  # teleop took over, as the bridge cancels its home
++            else:
++                self.q = step_toward(self.q, self.home, self.home_speed * self.dt)
++                self.target = self.q.copy()
++                self.homing = not np.array_equal(self.q, self.home)
++                if not self.simulate:
++                    self.send(self.q)
++        if self.simulate:
++            step = self.max_speed * self.dt
++            self.q = self.q + np.clip(self.target - self.q, -step, step)
++            jaw = GRIPPER_SPEED * self.dt
++            self.gripper += float(np.clip(self.gripper_target - self.gripper, -jaw, jaw))
++            self.send(self.q, self.gripper)
++
++    def send(self, q, gripper=None):
++        names, positions = list(self.names), [float(v) for v in q]
++        if gripper is not None:
++            names, positions = names + ["gripper"], positions + [gripper]
++        msg = JointState(name=names, position=positions)
++        msg.header.stamp = self.get_clock().now().to_msg()
++        self.pub.publish(msg)
++
++
++def main(args=None):
++    rclpy.init(args=args)
++    node = ArmGate()
++    try:
++        rclpy.spin(node)
++    except (KeyboardInterrupt, ExternalShutdownException):
++        pass
++    except Exception:
++        if rclpy.ok():
++            raise  # a real error; otherwise Ctrl-C tore the context down mid-callback
++    finally:
++        node.destroy_node()
++        rclpy.try_shutdown()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/uma_sim/uma_sim/uma_gui.py b/uma_sim/uma_sim/uma_gui.py
+new file mode 100644
+index 0000000..3cb1104
+--- /dev/null
++++ b/uma_sim/uma_sim/uma_gui.py
+@@ -0,0 +1,111 @@
++#!/usr/bin/env python3
++"""The virtual UMA's sliders and keys (Tk): /uma_sim/input at 50 Hz, /uma_sim/key on the buttons, and the routes'
++replies from /uma_sim/status (why a start was refused)."""
++
++import math
++import tkinter as tk
++
++import rclpy
++from rclpy.node import Node
++from sensor_msgs.msg import JointState
++from std_msgs.msg import String
++
++READY_FRONT_DEG = [0.0, 87.0, -41.0, 0.0, -41.0, 0.0]
++SLIDERS = (  # name, label, from, to (angles in deg, sent in rad)
++    ("j1", "J1 base yaw (deg)", -150, 150),
++    ("j2", "J2 shoulder (deg)", 0, 180),
++    ("j3", "J3 elbow (deg)", -170, 0),
++    ("roll", "handle roll (deg, world)", -180, 180),
++    ("pitch", "handle pitch (deg, world)", -85, 85),
++    ("yaw", "handle yaw (deg, world)", -180, 180),
++    ("stick_x", "joystick x: turn the gripper (springs back)", -1, 1),
++    ("stick_y", "joystick y: push along the gripper (springs back)", -1, 1),
++    ("trigger", "trigger (%): closes the gripper", 0, 100),
++)
++ANGLES = ("j1", "j2", "j3", "roll", "pitch", "yaw")
++SPRING = ("stick_x", "stick_y")
++
++
++def main(args=None):
++    rclpy.init(args=args)
++    node = Node("uma_gui")
++    home = node.declare_parameter("home_deg", READY_FRONT_DEG).value
++    routes = list(node.declare_parameter("routes", [""]).value)  # one on / off button each
++    labels = list(node.declare_parameter("labels", routes).value)
++    pub_input = node.create_publisher(JointState, "/uma_sim/input", 10)
++    pub_key = node.create_publisher(String, "/uma_sim/key", 10)
++
++    root = tk.Tk()
++    root.title("Virtual UMA")
++    values = {}
++    for name, label, low, high in SLIDERS:
++        var = tk.DoubleVar(value=0.0)
++        scale = tk.Scale(root, label=label, from_=low, to=high, orient=tk.HORIZONTAL, length=460, variable=var,
++                         resolution=0.01 if name in SPRING else 1)
++        if name in SPRING:
++            scale.bind("<ButtonRelease-1>", lambda event, v=var: v.set(0.0))
++        scale.pack(fill=tk.X, padx=8)
++        values[name] = var
++
++    def uma_to_home():  # Home also puts the UMA in the arm's home pose, so hybrid can start there
++        for name, deg in zip(ANGLES[:3], home[:3]):
++            values[name].set(deg)
++        for name in ANGLES[3:]:
++            values[name].set(0.0)
++
++    def key(name):
++        pub_key.publish(String(data=name))
++
++    buttons = tk.Frame(root)
++    buttons.pack(fill=tk.X, padx=8, pady=6)
++    for text, command in (("Teleop on / off\n(double click)", lambda: key("double")),
++                          ("Home\n(long press)", lambda: (uma_to_home(), key("long"))),
++                          ("Grab on / off\n(outer key)", lambda: key("outer"))):
++        tk.Button(buttons, text=text, command=command).pack(side=tk.LEFT, expand=True, fill=tk.X)
++    each = tk.Frame(root)
++    each.pack(fill=tk.X, padx=8)
++    for route, label in zip(routes, labels):
++        if route:
++            tk.Button(each, text=f"{label}\non / off", command=lambda r=route: key(f"toggle:{r}")).pack(
++                side=tk.LEFT, expand=True, fill=tk.X)
++    status = tk.Label(root, text="Home first, then Teleop on (all) or one route's on / off.\n"
++                      "Routes 2 and 3 (wrist:=hold, the default) turn the gripper with roll / pitch / yaw only while "
++                      "Grab is on; wrist:=hand: always.", justify=tk.LEFT, anchor="w", wraplength=460)
++    status.pack(fill=tk.X, padx=8, pady=(0, 8))
++    lines = []
++
++    def on_status(msg):
++        lines.append(msg.data)
++        del lines[:-6]
++        status.config(text="\n".join(lines))
++
++    node.create_subscription(String, "/uma_sim/status", on_status, 10)
++    names = [s[0] for s in SLIDERS]
++
++    def tick():
++        try:
++            msg = JointState(name=names, position=[math.radians(values[n].get()) if n in ANGLES
++                                                   else float(values[n].get()) for n in names])
++            msg.header.stamp = node.get_clock().now().to_msg()
++            pub_input.publish(msg)
++            rclpy.spin_once(node, timeout_sec=0.0)
++        except Exception:
++            if rclpy.ok():
++                raise
++            root.destroy()  # Ctrl-C shut ROS down: close the window too
++            return
++        root.after(20, tick)
++
++    uma_to_home()
++    tick()
++    try:
++        root.mainloop()
++    except KeyboardInterrupt:
++        pass
++    finally:
++        node.destroy_node()
++        rclpy.try_shutdown()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/uma_sim/uma_sim/virtual_uma.py b/uma_sim/uma_sim/virtual_uma.py
+new file mode 100644
+index 0000000..bb583d6
+--- /dev/null
++++ b/uma_sim/uma_sim/virtual_uma.py
+@@ -0,0 +1,214 @@
++#!/usr/bin/env python3
++"""Virtual UMA: what uma_ros's bridge publishes for a Piper, driven by the GUI instead of the handle's CAN.
++
++In:  /uma_sim/input  JointState [j1, j2, j3, roll, pitch, yaw, stick_x, stick_y, trigger]: J1~J3 in Piper's convention
++                     (rad, the bridge's angle0..2), the handle's world orientation (rad; the real one is its IMU's),
++                     joystick -1..1, trigger 0..100.
++     /uma_sim/key    String: double (inner key double click: teleop on / off), long (inner key long press: home),
++                     outer (outer key click), toggle:<route> (one route's teleop on / off).
++Out: /<side>_handle_pose, /uma_<s>/joint_piper, /uma_<s>/handle_state as the bridge publishes them in piper mode, and
++     its agx_gripper command from the trigger on /control/joint_states_<side> (joint 'gripper', m, on a 3 mm change).
++     double turns every route off if any is on, else all on; long homes every route whose teleop is off. Each route is called
++     on its own and never twice at once, so one that answers late (UMA_Control's teleop, while its IK runs) holds no other.
++     /uma_sim/markers: the UMA's links and handle, and a label per route with its teleop state; /uma_sim/status: replies.
++"""
++
++import numpy as np
++import rclpy
++from geometry_msgs.msg import Point, PoseStamped
++from rclpy.executors import ExternalShutdownException
++from rclpy.node import Node
++from scipy.spatial.transform import Rotation
++from sensor_msgs.msg import JointState
++from std_msgs.msg import Bool, ColorRGBA, String
++from std_srvs.srv import Trigger
++from uma_bringup.bridge_launch import _side_values  # the real bridge's Piper parameters: one source for both
++from uma_msgs.msg import HandleState
++from visualization_msgs.msg import Marker, MarkerArray
++
++INPUTS = ("j1", "j2", "j3", "roll", "pitch", "yaw", "stick_x", "stick_y", "trigger")
++CLICK_SINGLE = 0x01
++
++
++def T(x=0.0, y=0.0, z=0.0, roll=0.0, pitch=0.0, yaw=0.0):
++    """uma_ros ToTransform: the translation, then Rz(yaw) Ry(pitch) Rx(roll)."""
++    m = np.eye(4)
++    m[:3, :3] = Rotation.from_euler("ZYX", [yaw, pitch, roll]).as_matrix()
++    m[:3, 3] = (x, y, z)
++    return m
++
++
++def handle_chain(j, rpy, v):
++    """uma_ros UpdateAndPublishPose in piper mode (no zoom): the joint origins along J1~J3's FK, and the handle pose: the
++    wrist's position, the handle's world orientation, gripper_length out along the handle's x."""
++    s0, s1, s2, s3 = (v[f"handle_seg{i}"] for i in range(4))
++    k = -1.0 if v["angle_reverse"] else 1.0
++    frames = [T(0.0, v["world_to_base_y"])]
++    for seg in (T(*s0[:5], j[0] + s0[5]), T(*s1[:4], s1[4] - j[1], s1[5]), T(*s2[:5], j[2] + s2[5]),
++                T(s3[0], s3[1], s3[2] * k, *s3[3:])):
++        frames.append(frames[-1] @ seg)
++    pose = np.eye(4)
++    pose[:3, :3] = Rotation.from_euler("ZYX", [rpy[2], rpy[1], rpy[0]]).as_matrix()
++    pose[:3, 3] = frames[-1][:3, 3]
++    return [f[:3, 3] for f in frames], pose @ T(v["gripper_length"])
++
++
++class VirtualUma(Node):
++    def __init__(self):
++        super().__init__("virtual_uma")
++        self.side = self.declare_parameter("side", "right").value
++        routes = list(self.declare_parameter("routes", ["uma", "vr", "hybrid"]).value)
++        labels = list(self.declare_parameter("labels", routes).value)
++        self.stick_full = float(self.declare_parameter("stick_full_scale", 100.0).value)
++        rate = float(self.declare_parameter("pub_rate", 200.0).value)
++        self.width = (float(self.declare_parameter("gripper_width_min", 0.0).value),
++                      float(self.declare_parameter("gripper_width_max", 0.07).value))
++        self.last_width = None
++        self.v = _side_values(self.side, "piper")
++        uma = f"/uma_{self.side[0]}"
++        self.pub_pose = self.create_publisher(PoseStamped, f"/{self.side}_handle_pose", 10)
++        self.pub_joint = self.create_publisher(JointState, f"{uma}/joint_piper", 10)
++        self.pub_state = self.create_publisher(HandleState, f"{uma}/handle_state", 10)
++        self.pub_markers = self.create_publisher(MarkerArray, "/uma_sim/markers", 1)
++        self.pub_status = self.create_publisher(String, "/uma_sim/status", 10)
++        self.pub_gripper = self.create_publisher(JointState, f"/control/joint_states_{self.side}", 10)
++        self.create_subscription(JointState, "/uma_sim/input", self.on_input, 10)
++        self.create_subscription(String, "/uma_sim/key", self.on_key, 10)
++        self.routes = []
++        for route, label in zip(routes, labels):
++            prefix = f"/{route}" if route else ""
++            r = {"name": route, "label": label, "on": False, "pending": False,
++                 "trigger": self.create_client(Trigger, f"{prefix}/{self.side}_teleop_trigger"),
++                 "home": self.create_client(Trigger, f"{prefix}/{self.side}_arm_home")}
++            self.create_subscription(Bool, f"{prefix}/{self.side}_teleop_enable", lambda m, r=r: r.update(on=m.data), 10)
++            self.routes.append(r)
++        self.input = None
++        self.count = 0
++        self.outer_count = 0
++        self.create_timer(1.0 / rate, self.publish)
++        self.create_timer(0.1, self.publish_markers)
++
++    def on_input(self, msg):
++        values = dict(zip(msg.name, msg.position))
++        if all(k in values and np.isfinite(values[k]) for k in INPUTS):
++            self.input = values
++
++    def on_key(self, msg):
++        if msg.data == "outer":
++            self.outer_count += 1
++        elif msg.data == "double":  # off wins: one press stops everything that runs
++            on = not any(r["on"] for r in self.routes)
++            for r in self.routes:
++                if r["on"] != on:
++                    self.call(r, "trigger")
++        elif msg.data.startswith("toggle:"):
++            for r in self.routes:
++                if r["name"] == msg.data[len("toggle:"):]:
++                    self.call(r, "trigger")
++        elif msg.data == "long":
++            for r in self.routes:  # its arm_gate refuses while that route's teleop is on
++                self.call(r, "home")
++
++    def call(self, route, service):
++        client = route[service]
++        if route["pending"]:  # a second request queued behind it would toggle the route back
++            self.say(f"[{route['name']}] still busy with the last request")
++            return
++        if not client.service_is_ready():
++            self.say(f"[{route['name']}] {client.srv_name} not available")
++            return
++        route["pending"] = True
++
++        def done(future):
++            route["pending"] = False
++            self.say(f"[{route['name']}] {future.result().message}")
++
++        client.call_async(Trigger.Request()).add_done_callback(done)
++
++    def say(self, text):
++        self.get_logger().info(text)
++        self.pub_status.publish(String(data=text))
++
++    def chain(self):
++        i = self.input
++        return handle_chain((i["j1"], i["j2"], i["j3"]), (i["roll"], i["pitch"], i["yaw"]), self.v)
++
++    def publish(self):
++        if self.input is None:
++            return
++        stamp = self.get_clock().now().to_msg()
++        _, pose = self.chain()
++        msg = PoseStamped()
++        msg.header.stamp, msg.header.frame_id = stamp, "world"
++        msg.pose.position.x, msg.pose.position.y, msg.pose.position.z = (float(c) for c in pose[:3, 3])
++        q = Rotation.from_matrix(pose[:3, :3]).as_quat()
++        msg.pose.orientation.x, msg.pose.orientation.y, msg.pose.orientation.z, msg.pose.orientation.w = (float(c) for c in q)
++        self.pub_pose.publish(msg)
++        joint = JointState(name=["joint1", "joint2", "joint3"], position=[self.input[k] for k in ("j1", "j2", "j3")])
++        joint.header.stamp = stamp
++        self.pub_joint.publish(joint)
++        self.count += 1
++        state = HandleState(joystick_x=int(round(self.input["stick_x"] * self.stick_full)),
++                            joystick_y=int(round(self.input["stick_y"] * self.stick_full)),
++                            trigger_press_percentage=int(round(self.input["trigger"])), handle_receive_count=self.count)
++        if self.side == "right":  # the outer key: key2 on the right handle, key1 on the left
++            state.key2_click_type, state.key2_receive_count = CLICK_SINGLE, self.outer_count
++        else:
++            state.key1_click_type, state.key1_receive_count = CLICK_SINGLE, self.outer_count
++        self.pub_state.publish(state)
++        low, high = self.width
++        width = max(0.0, (high - low) / 100.0 * (100.0 - self.input["trigger"]) + low)  # uma_ros GetGripperWidth
++        if self.last_width is None or abs(width - self.last_width) > 0.003:
++            self.last_width = width
++            gripper = JointState(name=["gripper"], position=[width], effort=[3.0])
++            gripper.header.stamp = stamp
++            self.pub_gripper.publish(gripper)
++
++    def publish_markers(self):
++        stamp = self.get_clock().now().to_msg()
++        markers = MarkerArray()
++        if self.input is not None:
++            points, pose = self.chain()
++            links = Marker(type=Marker.LINE_STRIP, ns="uma", id=0, action=Marker.ADD)
++            links.scale.x = 0.02
++            links.color = ColorRGBA(r=0.95, g=0.6, b=0.1, a=1.0)
++            links.points = [Point(x=float(p[0]), y=float(p[1]), z=float(p[2])) for p in [*points, pose[:3, 3]]]
++            axes = Marker(type=Marker.LINE_LIST, ns="uma", id=1, action=Marker.ADD)
++            axes.scale.x = 0.012
++            tip = pose[:3, 3]
++            for axis, color in zip(pose[:3, :3].T, ((1.0, 0.1, 0.1), (0.1, 0.9, 0.1), (0.2, 0.4, 1.0))):
++                end = tip + 0.08 * axis
++                axes.points += [Point(x=float(tip[0]), y=float(tip[1]), z=float(tip[2])),
++                                Point(x=float(end[0]), y=float(end[1]), z=float(end[2]))]
++                axes.colors += [ColorRGBA(r=color[0], g=color[1], b=color[2], a=1.0)] * 2
++            for m in (links, axes):
++                m.header.stamp, m.header.frame_id = stamp, "uma_world"
++            markers.markers += [links, axes]
++        for i, r in enumerate(self.routes):
++            text = Marker(type=Marker.TEXT_VIEW_FACING, ns="labels", id=i, action=Marker.ADD)
++            text.header.stamp = stamp
++            text.header.frame_id = f"{r['name']}/base_link" if r["name"] else "base_link"
++            text.pose.position.z, text.pose.orientation.w, text.scale.z = 0.75, 1.0, 0.06
++            text.color = ColorRGBA(r=0.2, g=1.0, b=0.3, a=1.0) if r["on"] else ColorRGBA(r=0.8, g=0.8, b=0.8, a=1.0)
++            text.text = f"{r['label']}\n{'TRACKING' if r['on'] else 'off'}"
++            markers.markers.append(text)
++        self.pub_markers.publish(markers)
++
++
++def main(args=None):
++    rclpy.init(args=args)
++    node = VirtualUma()
++    try:
++        rclpy.spin(node)
++    except (KeyboardInterrupt, ExternalShutdownException):
++        pass
++    except Exception:
++        if rclpy.ok():
++            raise  # a real error; otherwise Ctrl-C tore the context down mid-callback
++    finally:
++        node.destroy_node()
++        rclpy.try_shutdown()
++
++
++if __name__ == "__main__":
++    main()

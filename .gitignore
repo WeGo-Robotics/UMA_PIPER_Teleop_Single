@@ -1,0 +1,11 @@
+# install.sh / README 가 받는 것과 빌드 결과
+src/
+third_party/
+build/
+install/
+log/
+logs/
+# PC 별 설정
+run_teleop.local.sh
+__pycache__/
+*.pyc
